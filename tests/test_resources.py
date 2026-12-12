@@ -134,7 +134,7 @@ def test_unknown_local_work_is_not_evicted_or_reused(tmp_path):
 
 @given(allowed=st.lists(st.sets(st.sampled_from(tuple("abcd")), min_size=1), min_size=1, max_size=5))
 @settings(max_examples=160, deadline=None)
-def test_augmenting_paths_agree_with_exhaustive_permutation_oracle(allowed):
+def test_matching_agrees_with_exhaustive_permutation_oracle(allowed):
     from itertools import permutations
 
     roles = {str(i): dict(mib=1, devices=sorted(devices)) for i, devices in enumerate(allowed)}

@@ -64,12 +64,13 @@ def frozen_command(base, spec, search):
     for filename in sources:
         path = root / text(filename)
         pinned[str(path)] = file_sha(path)
-    # Freeze script arguments. Other binaries, libraries and datasets are environment dependencies.
-    scripts = {}
-    for index, arg in enumerate(argv[1:], 1):
+    # Preserve the original script path, its import root and __file__. Rehash immediately
+    # before spawning. The deployment must remain immutable for the life of the job.
+    for arg in argv[1:]:
         if arg.endswith((".py", ".sh")) and not arg.startswith("-"):
-            scripts[str(index)] = (root / arg).read_bytes().decode()
-    return dict(argv=argv, binary=binary, scripts=scripts, pinned=pinned, cwd=str(root))
+            path = root / arg
+            pinned[str(path)] = file_sha(path)
+    return dict(argv=argv, binary=binary, pinned=pinned, cwd=str(root))
 
 
 def command_stage(base, config, host):
@@ -135,7 +136,17 @@ def command_stage(base, config, host):
     return {"main": dict(commands=commands, order=order, grace=grace, stop=stop, launch=launch)}
 
 
-COMMON = ("protocol", "mode", "policy", "priority", "afterok", "afterany", "pre_dispatch", "requires")
+COMMON = (
+    "protocol",
+    "mode",
+    "policy",
+    "priority",
+    "strict_priority",
+    "afterok",
+    "afterany",
+    "pre_dispatch",
+    "requires",
+)
 
 
 def validate_job(config, base):
@@ -148,6 +159,7 @@ def validate_job(config, base):
     require(policy in {"standard", "strict"}, "unknown policy tier")
     priority = config.setdefault("priority", 0)
     require(type(priority) is int and abs(priority) < 2**63, "invalid priority")
+    require(type(config.setdefault("strict_priority", False)) is bool, "invalid strict priority")
     seen = {config["id"]}
     for edge in ("afterok", "afterany"):
         labels = config.get(edge, [])

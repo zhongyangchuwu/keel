@@ -121,6 +121,11 @@ class Engine(Ledger):
         if not observation:
             return {}
         stamp, sample, failure = observation
+        if isinstance(plan.host["probe"], dict) and live:
+            from .lineage import credit
+
+            credit(self.home, live, sample)
+            now = self.clock()
         self.event(db, plan.config["id"], "sample", stamp=stamp, sample=sample, failure=failure)
         return record_sample(db, plan.host, observation, live, now)
 
@@ -204,6 +209,7 @@ class Engine(Ledger):
             mode=plan.manifest["mode"],
             native=plan.manifest["native"],
             policy=plan.manifest["policy"],
+            priority=plan.manifest["priority"],
             max_restarts=plan.config.get("max_restarts", 0),
             transient_exit_codes=plan.config.get("transient_exit_codes", []),
             run=str(self.home / "runs" / job / token),
@@ -334,7 +340,8 @@ class Engine(Ledger):
     def cancel(self, job):
         """Request shutdown through the controller. Never target a PID from the ledger."""
         with self.transaction() as db:
-            control = decode(job_row(db, job)["control"])
+            row = job_row(db, job)
+            control = decode(row["control"])
             control["drain"] = True
             db.execute("UPDATE jobs SET control=? WHERE id=?", (encode(control), job))
             changed = db.execute(
@@ -342,6 +349,14 @@ class Engine(Ledger):
                 (job,),
             )
             self.event(db, job, "cancel", requested=changed.rowcount)
+            if decode(row["manifest"])["policy"] == "standard":
+                pending = db.execute(
+                    """UPDATE tasks SET state='aborted', cancelled=1, reason='cancelled before launch'
+                       WHERE job=? AND state='ready'""",
+                    (job,),
+                )
+                if pending.rowcount:
+                    self.event(db, job, "aborted", reason="cancelled before launch", count=pending.rowcount)
             return dict(job=job, control=control, requested=changed.rowcount)
 
     @staticmethod
@@ -353,7 +368,7 @@ class Engine(Ledger):
         def cancelled():
             with self.transaction(read=True) as db:
                 if self._is_cancelled(db, ctx["token"]):
-                    return "cancel" if ctx["native"] else True
+                    return "cancel" if ctx["native"] or ctx["policy"] == "standard" else True
                 if ctx["mode"] == "continuous":
                     row = job_row(db, ctx["job"])
                     return guard(row, decode(row["control"]), self.clock())
@@ -368,9 +383,9 @@ class Engine(Ledger):
                 # Only the exact unactivated token may be revoked. Never catch a settlement failure.
                 reason = f"invalid: {error}"
                 with self.transaction() as db:
-                    self._release(db, permit.context, reason)
+                    state = self._release(db, permit.context, reason)
                     db.execute("UPDATE jobs SET waiting=? WHERE id=?", (reason, permit.context["job"]))
-                return "ready"
+                return state
             if not activated:
                 with self.transaction(read=True) as db:
                     info = permit.context

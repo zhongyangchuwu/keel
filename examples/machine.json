@@ -6,7 +6,7 @@
     "command": "nvidia-smi",
     "proc_root": "/proc",
     "gpu_args": [
-      "--query-gpu=index,uuid,memory.total,memory.used,memory.free",
+      "--query-gpu=index,uuid,memory.total,memory.used,memory.free,utilization.gpu",
       "--format=csv,noheader,nounits"
     ],
     "process_args": [

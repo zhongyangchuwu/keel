@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keel"
-version = "0.3.1"
+version = "0.4.0"
 description = "Single-host experiment scheduler for supervised commands, role groups and auditable batches"
 requires-python = ">=3.11"
-dependencies = ["cryptography>=41"]
+dependencies = ["cryptography>=41", "psutil>=7"]
 readme = "README.md"
 
 [project.optional-dependencies]

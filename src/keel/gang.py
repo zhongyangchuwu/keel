@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .codec import require
 from .logs import Capture
+from .reaper import Custody
 from .workloads import file_sha
 
 LOOPBACK = socket.inet_ntoa(socket.INADDR_LOOPBACK.to_bytes(4, "big"))
@@ -72,18 +73,14 @@ def expand(arg, variables):
     )
 
 
-def arguments(spec, scratch, variables):
+def arguments(spec, variables):
     argv = list(spec["argv"])
+    for index, arg in enumerate(argv[1:], 1):
+        if str(Path(spec["cwd"]) / arg) not in spec["pinned"]:
+            argv[index] = expand(arg, variables)
     require(file_sha(argv[0]) == spec["binary"], "executable drift")
     for path, expected in spec["pinned"].items():
         require(file_sha(path) == expected, "command source drift")
-    for index, arg in enumerate(argv[1:], 1):
-        if str(index) in spec["scripts"]:
-            path = scratch / (str(index) + "-" + Path(arg).name)
-            path.write_bytes(spec["scripts"][str(index)].encode())
-            argv[index] = str(path)
-        else:
-            argv[index] = expand(arg, variables)
     return argv
 
 
@@ -180,7 +177,7 @@ class Gang:
         assigned = self.request["roles"].get("main" if self.ranked else name, [])
         env, variables = self.environment(name, temp, assigned)
         group = self.session(
-            arguments(spec, temp, variables),
+            arguments(spec, variables),
             env=env,
             cwd=spec["cwd"],
             stdin=subprocess.DEVNULL,
@@ -214,8 +211,6 @@ class Gang:
         code = group.child.returncode
         detail = self.reports[name]
         detail.update(exit=code, signal=max(0, -code), signals=group.signals, ended=time.time())
-        if name in self.live:
-            detail.update(self.live[name][1].finish())
 
     def update(self):
         for name in self.code["order"]:
@@ -261,12 +256,23 @@ class Gang:
 def run_commands(packet, channel, session):
     with tempfile.TemporaryDirectory() as scratch, ExitStack() as stack:
         gang = Gang(packet, session, stack, Path(scratch))
+        custody = Custody()
+        stack.callback(custody.finish)
         try:
             cause, failed = gang.monitor(channel, packet["duration"])
         except (ValueError, OSError) as error:
             cause, failed = f"startup: {error}", None
         finally:
-            if gang.ranked:
-                gang.notify_ranks()
-    trace = dict(cause=cause, failed_role=failed, roles=gang.reports)
+            try:
+                custody.begin(
+                    {g.pgid for g in gang.groups.values()},
+                    signal.Signals[gang.code["stop"]],
+                    gang.code["grace"],
+                )
+            finally:
+                if gang.ranked:
+                    gang.notify_ranks()
+    for name, (_, capture, _, _) in gang.live.items():
+        gang.reports[name].update(capture.finish())
+    trace = dict(cause=cause, failed_role=failed, roles=gang.reports, detached=custody.history)
     return trace, b""

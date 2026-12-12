@@ -58,6 +58,8 @@ def summary(db, job, now):
         state, blocked = "done", None
     elif counts["running"]:
         state = "draining" if control["drain"] else "running"
+    elif counts["aborted"] and not (counts["uncertain"] or counts["ready"]):
+        state, blocked = "aborted", None
     elif counts["uncertain"] or counts["failed"]:
         state = "uncertain" if counts["uncertain"] else "failed"
     elif counts["aborted"]:
@@ -93,6 +95,7 @@ def summary(db, job, now):
         policy=manifest["policy"],
         mode=manifest["mode"],
         priority=manifest["priority"],
+        strict_priority=manifest["strict_priority"],
         skipped_grants=row["skips"],
         latest=decode(last["detail"]) | {"at": last["at"], "event": last["event"]} if last else None,
         sha=sha,

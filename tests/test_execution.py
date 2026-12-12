@@ -80,7 +80,7 @@ def run(request):
     return os.getpid()
 """
     packet = dict(
-        call=[code, {"event": cause}, []],
+        call=[code, {"event": cause}, ["synthetic"] if cause == "disconnect" else []],
         duration=0.2 if cause == "timeout" else 3,
         reply_bytes=1024,
         grace=0.2,

@@ -140,6 +140,7 @@ def load(path, meta, machine=None):
         mode=config["mode"],
         policy=config["policy"],
         priority=config["priority"],
+        strict_priority=config["strict_priority"],
         afterok=config["afterok"],
         afterany=config["afterany"],
         job=config["id"],

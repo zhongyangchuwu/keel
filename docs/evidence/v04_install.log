@@ -1,0 +1,63 @@
+Staged Git tree a17ab5355707ebc655d24cc7d9baf4fe20ba28dd
+SOURCE_DATE_EPOCH=1797102000
+Build tools: 3.14.7 84.2.1 0.48.0
+psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl: OK
+Offline wheel cache verified
+74bd6e48ad6f1e51a2439ec7dc0ee19f792a0586dd3469a889ff14a6ac42ab04  keel-0.4.0-py3-none-any.whl
+74bd6e48ad6f1e51a2439ec7dc0ee19f792a0586dd3469a889ff14a6ac42ab04  keel-0.4.0-py3-none-any.whl
+Rebuilt from two clean trees, byte-identical
+No broken requirements found.
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.4.0
+pip==26.2.1
+psutil==7.2.2
+pycparser==3.12
+{"command":"version","data":{"version":"0.4.0"},"ok":true,"protocol":"keel/v3"}
+{"command":"version","data":{"version":"0.4.0"},"ok":true,"protocol":"keel-notify/v1"}
+Installed imports /data/code/keel/.keel/v4/rel2/venv/lib/python3.14/site-packages/keel/__init__.py /data/code/keel/.keel/v4/rel2/venv/lib/python3.14/site-packages/keel_notify/__init__.py
+30 modules match installed, source and wheel bytes
+No broken requirements found.
+cffi==2.1.1
+coverage==7.18.0
+cryptography==51.0.1
+hypothesis==6.151.9
+iniconfig==2.3.1
+keel==0.4.0
+packaging==26.4
+pip==26.2.1
+pluggy==1.7.0
+psutil==7.2.2
+pycparser==3.12
+Pygments==2.21.0
+pytest==9.2.0
+sortedcontainers==2.4.0
+Runtime-only install, both scripts, test extras and package metadata verified
+
+Separate fixed installation under .keel/prod/0.4.0
+keel-0.1.0-py3-none-any.whl: OK
+keel-0.2.0-py3-none-any.whl: OK
+keel-0.3.0-py3-none-any.whl: OK
+keel-0.3.1-py3-none-any.whl: OK
+keel-0.4.0-py3-none-any.whl: OK
+No broken requirements found.
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.4.0
+pip==26.2.1
+psutil==7.2.2
+pycparser==3.12
+{"command":"version","data":{"version":"0.4.0"},"ok":true,"protocol":"keel/v3"}
+{"command":"version","data":{"version":"0.4.0"},"ok":true,"protocol":"keel-notify/v1"}
+Runtime import /data/code/keel/.keel/prod/0.4.0/lib/python3.14/site-packages/keel/__init__.py
+Runtime import /data/code/keel/.keel/prod/0.4.0/lib/python3.14/site-packages/keel_notify/__init__.py
+Installed from archive SHA-256 74bd6e48ad6f1e51a2439ec7dc0ee19f792a0586dd3469a889ff14a6ac42ab04
+Frozen kernel digest c6e94d423cadbb43830356c59f002f5e06444ffe688b41c997f8a40060d57d2e
+Clean runtime, no editable source or test dependency, 30 byte-identical modules
+GPU before pid=1281211 rows=21 self_mib=0
+Notification configuration checked by stat only. Pinned executable matches current link. No real client, daemon or messaging.
+Standalone installation, read-only inventory of 8 GPUs and 21 compute rows.
+Per-card utilization in physical index order: [100, 97, 99, 100, 100, 100, 100, 100]
+GPU after pid=1281211 rows=21 self_mib=0
+
+Local CLI config .keel/notify.local.json (0600) resolves to the pinned executable. Validated without starting a service.

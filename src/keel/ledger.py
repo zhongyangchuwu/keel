@@ -82,8 +82,10 @@ def command_failure(ctx, trace):
     """Only a standard, unmetered command can take this path. Never guess about a paid request."""
     cause = trace["cause"]
     role = trace["failed_role"]
-    if cause in ("drain", "cancel"):
-        return "ready", f"interrupted: {cause}"
+    if cause == "cancel":
+        return "aborted", "cancelled locally"
+    if cause == "drain":
+        return "ready", "interrupted: drain"
     if cause in ("wall clock", "timeout"):
         return "failed", "wall clock expired"
     if cause == "disconnect" and ctx["mode"] == "batch":
@@ -256,6 +258,11 @@ class Ledger(Store):
                 task and task["launched"] and task["state"] == "running" and task["context"] == encode(ctx),
                 "stale attempt",
             )
+            # A cancellation can arrive after a drain request but before the reply.
+            # Never discard a success receipt, an invoice or an ambiguous strict call.
+            if task["cancelled"] and ctx["policy"] == "standard" and trace:
+                if state == "ready" or (state == "uncertain" and trace["cause"] == "cancel"):
+                    state, reason = "aborted", "cancelled locally"
             state, reason = self._account(db, ctx, response, state, sha, reason)
             detail = dict(token=token, sha=sha, reason=reason, receipt=receipt, execution=trace)
             if state == "uncertain":
@@ -311,6 +318,8 @@ class Ledger(Store):
         if state == "overrun":
             state, reason = "uncertain", "usage exceeds reservation"
             amounts = {k: max(response["usage"][k], amounts.get(k, 0)) for k in TOKENS}
+        elif state == "aborted" and ctx["policy"] == "standard" and response is None:
+            amounts = {}
         elif state in ("done", "aborted"):
             amounts = response["usage"]
             if state == "aborted":
@@ -339,6 +348,18 @@ class Ledger(Store):
         )
         require(reset.rowcount == 1, "cannot revoke an activated permit")
         self.event(db, ctx["job"], "unissued", token=ctx["token"], reason=reason)
+        if ctx["policy"] == "standard":
+            revoked = db.execute(
+                """UPDATE tasks SET state='aborted', reason='cancelled before activation'
+                   WHERE job=? AND stage=? AND item=? AND cancelled=1""",
+                (ctx["job"], ctx["stage"], ctx["item"]),
+            )
+            if revoked.rowcount:
+                self.event(
+                    db, ctx["job"], "aborted", token=ctx["token"], reason="cancelled before activation"
+                )
+                return "aborted"
+        return "ready"
 
     def recover(self, job):
         with self.transaction(read=True) as db:
@@ -363,8 +384,7 @@ class Ledger(Store):
                     if not task:
                         continue
                     if not task["launched"]:
-                        self._release(db, ctx, "abandoned reservation")
-                        result[token] = "ready"
+                        result[token] = self._release(db, ctx, "abandoned reservation")
                         continue
                 result[token] = self._settle(ctx)
         return dict(job=job, recovered=result)

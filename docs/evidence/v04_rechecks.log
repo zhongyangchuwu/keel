@@ -1,0 +1,77 @@
+Selected stdout from independent runs, in chronological groups. Final full run: v04_wheel.log.
+
+A. v0.3.1 (4f35e4e). New admission, balancing, argv, profile and cancellation tests, prior to kernel changes.
+GPU before pid=1191470 rows=19 self_mib=0
+E   AssertionError: assert ['a'] == ['c']
+E   assert None is not None
+E   AssertionError: assert 'failed' == 'done'
+E   ValueError: reserved environment name
+E   AssertionError: assert 'ready' == 'aborted'
+E   AssertionError: assert 'queued' == 'aborted'
+FAILED tests/test_balancing.py::test_shared_pick_uses_headroom_instead_of_inventory_order
+FAILED tests/test_balancing.py::test_aggregate_placement_utilization_then_bottleneck_then_physical_index
+FAILED tests/test_balancing.py::test_strict_priority_resists_targeted_run_and_backfill_but_cpu_can_pass[free0]
+FAILED tests/test_balancing.py::test_strict_priority_resists_targeted_run_and_backfill_but_cpu_can_pass[free1]
+FAILED tests/test_balancing.py::test_strict_priority_is_local_to_eligible_overlapping_devices
+FAILED tests/test_local_policy.py::test_direct_python_file_has_real_location_and_sibling_import
+FAILED tests/test_local_policy.py::test_whitelisted_profile_for_module_environment_and_drift
+FAILED tests/test_local_policy.py::test_cancel_before_launch_closes_batch_and_keeps_completed_rows
+FAILED tests/test_local_policy.py::test_cancel_waiting_job_is_terminal_and_unlocks_afterany
+9 failed in 1.19s
+GPU after pid=1191470 rows=19 self_mib=0
+
+B. Same prior version from its installed wheel. Synthetic counters, real supervised CPU child, avoid_busy off.
+GPU before pid=1216272 rows=21 self_mib=0
+    assert lab.engine.step("exact") == "done"
+E   AssertionError: assert None == 'done'
+FAILED tests/test_owned_memory.py::test_real_managed_pid_headroom_and_two_phase_revalidation
+1 failed in 2.15s
+/data/code/keel/.keel/v31/rel1/venv/lib/python3.14/site-packages/keel/engine.py         318    110    108     31    60%   34, 36, 40, 42, 44, 51-52, 65, 76, 79, 80->77, 83, 85, 90, 105, 114->102, 117, 122, 143, 155, 156->159, 162->169, 171-174, 185, 254-256, 262, 265-282, 290->294, 298-299, 306->316, 314-315, 324, 360, 365-373, 375-377, 389->391, 392-394, 402-408, 411-421, 424-465
+GPU after pid=1216272 rows=21 self_mib=0
+
+C. Development. Two supervisor calls reused one run directory in a test. Split the tamper case from actual readiness probes.
+FAILED tests/test_native.py::test_real_probes_with_independent_processes[http-script0]
+FAILED tests/test_native.py::test_real_probes_with_independent_processes[tcp-script1]
+FAILED tests/test_native.py::test_real_probes_with_independent_processes[file-import time,os,pathlib;pathlib.Path(os.environ["KEEL_READY_FILE"]).touch();time.sleep(12)]
+3 failed, 83 passed in 25.60s
+
+D. Unmodified AST gate rejected numeric defaults during development. Removed defaults from optional memory fields.
+E     {'src/keel/queue.py': [(170, 'numeric domain value in mib')],
+E      'src/keel/resources.py': [(28, 'numeric domain value in stable_mib'),
+E                                (163, 'numeric domain value in mib'),
+E                                (169, 'numeric domain value in mib')],
+E      'src/keel/smi.py': [(194, 'numeric domain value in stable_mib')]}
+FAILED tests/test_zero_hardcoding.py::test_entire_package_has_no_domain_literals
+1 failed, 245 passed in 65.85s (0:01:05)
+
+E. Readability tests caught an overlong board row and a nested comprehension. Fixed both without changing gate tests.
+E   AssertionError: [('cli.py', 206, 121)]
+E   AssertionError: [('queue.py', 254)]
+FAILED tests/test_redteam.py::test_core_respects_declared_width - AssertionEr...
+FAILED tests/test_redteam.py::test_no_statement_packing_or_nested_comprehensions
+2 failed, 541 passed, 7 deselected in 198.83s (0:03:18)
+
+F. Focused rechecks after corrections.
+167 passed in 38.93s
+237 passed in 81.92s (0:01:21)
+
+G. First release candidate: different tree from v04_install.log. Passed, then refined board and owner-file validation.
+Staged Git tree 3a011d221c5a8f33c178b6fc79a67e06d2788aba
+GPU before pid=1241765 rows=21 self_mib=0
+567 passed in 551.16s (0:09:11)
+GPU after pid=1241765 rows=21 self_mib=0
+TOTAL                                                                                       3328      0   1098      0   100%
+Human table, before then after prioritizing the barrier owner:
+small            continuous   10  queued       0.0s  waiting_gpus: need 1 shared, avail 0 (strict_priority: g…
+small            continuous   10  queued       0.0s  strict_priority: gate  need 1 shared, avail 0
+74 passed in 13.75s
+300 partial-ownership scenarios agree with the physical peak model
+1 passed in 0.58s
+
+H. Separate cross-process placement exercise on the final wheel, simulated GPUs, isolated temporary queue.
+GPU before pid=1276527 rows=21 self_mib=0
+Eight symbolic devices. Four-card gang restricted to indices 0..3, only three initially eligible.
+Two schedulers and three targeted CLI controllers raced. All three overlapping requests waited. CPU and disjoint 4,5 pair finished.
+After pressure cleared, the same race granted 0,1,2,3 atomically. All overlapping roles started after the gang exited.
+Six closed jobs. Six activations. Zero duplicate activations or audit issues.
+GPU after pid=1276527 rows=21 self_mib=0

@@ -24,7 +24,7 @@ def test_installed_console_submit_to_handled(tmp_path, monkeypatch):
         assert row["ok"] and not result.stderr
         return row["data"]
 
-    assert call(keel, "--version") == call(notify, "--version") == {"version": "0.3.1"}
+    assert call(keel, "--version") == call(notify, "--version") == {"version": "0.4.0"}
     env = dict(os.environ)
     env.pop("CODEX_THREAD_ID")
     log = tmp_path / "startup"

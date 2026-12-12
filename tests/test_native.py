@@ -74,8 +74,10 @@ def test_graceful_storage_then_resume(tmp_path, reason):
     if reason == "wall clock":
         assert lab.view("fit")["state"] == "failed"
         lab.engine.control("fit", limits={"seconds": 60})
+    elif reason == "cancel":
+        assert lab.view("fit")["state"] == "aborted" and lab.view("fit")["terminal"]
     else:
-        assert lab.view("fit")["state"] == "paused"
+        assert lab.view("fit")["state"] == "paused" and not lab.view("fit")["terminal"]
     lab.engine.requeue("fit")
     assert lab.engine.step("fit") == "done"
     after = lab.view("fit")["latest"]["execution"]["roles"]["main"]
@@ -269,7 +271,6 @@ print("connected",sys.argv[1])
     assert finish == "done"
     submit(lab, spec | dict(afterok="base"))
     with controlled_packet(lab, "coupled") as (packet, channel):
-        script_file.write_text("raise RuntimeError('replaced after activation')")
         trace, payload = supervise(packet, channel)
         assert trace["cause"] == "exited" and not payload
         roles = trace["roles"]
@@ -278,6 +279,18 @@ print("connected",sys.argv[1])
         assert "connected" in roles["client"]["tail"]["stdout"]
         assert len({role["endpoint"][1] for role in roles.values()}) == 3
         assert not any(identity(role["pgid"]) for role in roles.values())
+
+
+@pytest.mark.usefixtures("subreaper")
+def test_command_file_changed_after_activation_is_never_started(tmp_path):
+    lab = Lab(tmp_path)
+    script = tmp_path / "entry.py"
+    script.write_text("print('approved')")
+    submit(lab, job("direct", command=[sys.executable, "-B", script.name]))
+    with controlled_packet(lab, "direct") as (packet, channel):
+        script.write_text("raise RuntimeError('replaced after activation')")
+        trace, _ = supervise(packet, channel)
+        assert "source drift" in trace["cause"] and not trace["roles"]
 
 
 @pytest.mark.usefixtures("subreaper")

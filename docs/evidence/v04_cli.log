@@ -1,0 +1,35 @@
+GPU before pid=1268889 rows=21 self_mib=0
+Fixture uses CPU commands and synthetic device data only.
+$ keel init host.json --json
+$ keel submit first.json --json
+$ keel run first --json
+30 GiB placed on ['GPU-c'] with 78 GiB free. Visible ID and physical index verified.
+$ keel submit gate.json --json
+$ keel submit small.json --json
+$ keel submit cpu.json --json
+$ keel scheduler --until-idle --poll 0.1 --json
+$ keel top
+KEEL  4 jobs  snapshot
+GPU   0  util 17%  used 46080/81920  free 35840 MiB  procs 0 (0 MiB)
+GPU   1  util 17%  used 10240/81920  free 71680 MiB  procs 0 (0 MiB)
+GPU   2  util 17%  used 2048/81920  free 79872 MiB  procs 0 (0 MiB)
+GPU   3  util 17%  used 27648/81920  free 54272 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+gate             continuous  100  queued       0.0s  waiting_gpus: need 4 exclusive, avail 2
+small            continuous   10  queued       0.0s  strict_priority: gate  need 1 shared, avail 0
+first            continuous    0  done         0.7s
+cpu              continuous    0  done         0.5s
+$ keel ps --json
+{"blocked": "waiting_gpus: need 4 exclusive, avail 2", "job": "gate", "state": "queued", "strict_priority": true, "terminal": false}
+{"blocked": "waiting_gpus: need 1 shared, avail 0 (strict_priority: gate)", "job": "small", "state": "queued", "strict_priority": false, "terminal": false}
+{"blocked": null, "job": "cpu", "state": "done", "strict_priority": false, "terminal": true}
+$ keel cancel gate --json
+$ keel watch gate --json
+cancelled waiting gang: aborted terminal= True
+$ keel run small --json
+$ keel audit first --json
+$ keel audit gate --json
+$ keel audit small --json
+$ keel audit cpu --json
+Four clean audits. Released barrier, waiting local command completed.
+GPU after pid=1268889 rows=21 self_mib=0

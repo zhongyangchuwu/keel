@@ -1,0 +1,48 @@
+Unchanged historical SLOC counter and AST gate, compared with 4f35e4e614e25a9a58b05258becac1eaca201ce9
+All checks passed!
+74 files already formatted
+0.3.1 core modules 20 physical 3658 SLOC 3199 max_width 108 no_cover 0 no_branch 0
+0.4.0 core modules 22 physical 4089 SLOC 3554 max_width 108 no_cover 0 no_branch 0
+0.4.0 notify modules 8 physical 681 SLOC 575 max_width 108 no_cover 0 no_branch 0
+Core delta: 355 SLOC. All installed modules: 4129
+SLOC totals use the unchanged counter across src/. Historical threshold remains visible.
+{
+  "baseline": 3436,
+  "kernel": 4129,
+  "ceiling": 1718,
+  "reduction_percent": -20.168800931315484,
+  "modules": {
+    "src/keel/__init__.py": 2,
+    "src/keel/__main__.py": 2,
+    "src/keel/cli.py": 322,
+    "src/keel/codec.py": 81,
+    "src/keel/engine.py": 442,
+    "src/keel/execution.py": 105,
+    "src/keel/gang.py": 252,
+    "src/keel/history.py": 75,
+    "src/keel/ledger.py": 436,
+    "src/keel/lineage.py": 97,
+    "src/keel/logs.py": 116,
+    "src/keel/queue.py": 223,
+    "src/keel/reaper.py": 74,
+    "src/keel/resources.py": 164,
+    "src/keel/runner.py": 15,
+    "src/keel/schema.py": 124,
+    "src/keel/smi.py": 175,
+    "src/keel/spec.py": 180,
+    "src/keel/storage.py": 195,
+    "src/keel/supervisor.py": 151,
+    "src/keel/views.py": 160,
+    "src/keel/workloads.py": 163,
+    "src/keel_notify/__init__.py": 0,
+    "src/keel_notify/__main__.py": 2,
+    "src/keel_notify/book.py": 205,
+    "src/keel_notify/cli.py": 114,
+    "src/keel_notify/config.py": 41,
+    "src/keel_notify/events.py": 45,
+    "src/keel_notify/service.py": 70,
+    "src/keel_notify/transport.py": 98
+  },
+  "passed": false
+}
+tools/sloc.py exit status 1

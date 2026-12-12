@@ -168,10 +168,10 @@ def test_version_help_errors_and_registration_preconditions(lab, capsys, monkeyp
     monkeypatch.setattr(sys, "argv", ["keel-notify", "--version"])
     with pytest.raises(SystemExit, match="0"):
         runpy.run_module("keel_notify", run_name="__main__")
-    assert "keel-notify 0.3.1" in capsys.readouterr().out
+    assert "keel-notify 0.4.0" in capsys.readouterr().out
     assert main(["--help"]) == 0 and "attach" in capsys.readouterr().out
     assert "usage" in invoke(capsys, "serve", "--help")["help"]
-    assert invoke(capsys, "--version")["version"] == "0.3.1"
+    assert invoke(capsys, "--version")["version"] == "0.4.0"
     assert "unknown job" in invoke(capsys, "attach", "missing", "--wake", ok=False)["message"]
     assert "unknown watch" in invoke(capsys, "detach", "missing", ok=False)["message"]
     assert "choose" in invoke(capsys, ok=False)["message"]
@@ -230,3 +230,19 @@ def test_unsafe_journal_and_changed_queue_identity(lab, capsys, tmp_path):
     with journal(lab.config) as book:
         book.bind("different")
     assert "identity" in invoke(capsys, "serve", "--once", ok=False)["message"]
+
+
+def test_cancel_and_drain_have_distinct_delivery_contracts(lab, capsys):
+    submit(lab, job("local"))
+    invoke(capsys, "attach", "local", "--wake")
+    lab.engine.control("local", drain=True)
+    assert lab.once(capsys) == []
+    lab.engine.cancel("local")
+    (first,) = lab.once(capsys)
+    assert first["event_kind"] == "aborted" and first["generation"] == 1
+    assert invoke(capsys, "ack", first["event_id"])["state"] == "handled"
+    lab.engine.requeue("local")
+    assert lab.engine.step("local") == "done"
+    acked, next_event = lab.once(capsys)
+    assert acked["state"] == "handled"
+    assert next_event["generation"] == 2 and next_event["reason"] == "wake_limit" and len(lab.calls()) == 1

@@ -16,7 +16,7 @@ from keel.views import inspect
 from tests.support import Lab, read, stage, write
 
 PROFILE = Path(__file__).resolve().parents[1] / "examples" / "machine.json"
-CARD_ROWS = "1, GPU-b, 2 GiB, 512 MiB, 1 GiB\n0, GPU-a, 1024, 950, 74\n"
+CARD_ROWS = "1, GPU-b, 2 GiB, 512 MiB, 1 GiB, 42 %\n0, GPU-a, 1024, 950, 74, [N/A]\n"
 APP_ROWS = (
     'GPU-a, 23, "worker, one", 1 KiB\nGPU-a, 47, [Not Found], 0\nGPU-b, 23, engine,with,commas, 1.5 MiB\n'
 )
@@ -56,12 +56,15 @@ def test_per_card_identity_names_and_units(sensor):
     assert data["available"] and len(data["devices"]) == 2
     a, b = data["devices"]
     assert a["index"] == 0 and b["index"] == 1
+    assert a["utilization"] is None and b["utilization"] == 42
     assert (b["total"], b["used"], b["free"]) == (2048, 512, 1024)
     assert a["pids"] == [
-        dict(pid=23, start="test-boot/1234", name="worker, one", mib=1),
-        dict(pid=47, start="test-boot/6789", name="unknown", mib=0),
+        dict(pid=23, start="test-boot/1234", name="worker, one", mib=1, stable_mib=0),
+        dict(pid=47, start="test-boot/6789", name="unknown", mib=0, stable_mib=0),
     ]
-    assert b["pids"] == [dict(pid=23, start="test-boot/1234", name="engine,with,commas", mib=2)]
+    assert b["pids"] == [
+        dict(pid=23, start="test-boot/1234", name="engine,with,commas", mib=2, stable_mib=1)
+    ]
     assert len(sensor["calls"]) == 3
     assert smi.run(request | dict(kind="probe", devices=["GPU-b"])) == {"GPU-b": b}
     with pytest.raises(KeyError):
@@ -101,9 +104,11 @@ def test_invalid_memory_counter(raw):
 @pytest.mark.parametrize(
     "field,raw",
     [
-        ("gpu", CARD_ROWS + "2, GPU-b, 1024, 1, 4"),
-        ("gpu", CARD_ROWS + "1, GPU-c, 1024, 1, 4"),
-        ("gpu", "0, GPU-a, 32, 24, 20"),
+        ("gpu", CARD_ROWS + "2, GPU-b, 1024, 1, 4, 16"),
+        ("gpu", CARD_ROWS + "1, GPU-c, 1024, 1, 4, 12"),
+        ("gpu", "0, GPU-a, 32, 24, 20, 10"),
+        ("gpu", "0, GPU-a, 32, 1, 20, 101"),
+        ("gpu", "0, GPU-a, 32, 1, 20, -9"),
         ("gpu", "0, GPU-a, 32, 1"),
         ("apps", APP_ROWS + "GPU-b, 23, two, 2"),
         ("apps", "GPU-a, -1, bad, 2"),
@@ -237,6 +242,7 @@ def test_live_read_only_full_inventory_and_own_zero_mib(capsys):
     count = 0
     for card in cards:
         assert card["total"] >= card["free"] + card["used"] >= 0
+        assert card["utilization"] is None or 0 <= card["utilization"] <= 100
         for peer in card["pids"]:
             count += 1
             boot, ticks = peer["start"].split("/")
@@ -250,6 +256,8 @@ def test_live_read_only_full_inventory_and_own_zero_mib(capsys):
         print(
             "gpu",
             card["index"],
+            "utilization",
+            card["utilization"],
             "total/used/free",
             card["total"],
             card["used"],
@@ -288,3 +296,18 @@ def test_signed_live_probe_records_all_devices_without_launching_a_stage(tmp_pat
     assert all(row["low"] == row["sample"]["free"] for row in report["devices"])
     assert not any(e["event"] == "activated" for e in report["events"])
     print(f"signed live probe: {len(physical)} cards recorded, activations=0")
+
+
+def test_changing_usage_is_observed_but_never_credited(sensor, monkeypatch):
+    prior = smi.query
+
+    def query(command, args):
+        if args == sensor["options"]["gpu_args"]:
+            sensor["apps"] = APP_ROWS.replace("1.5 MiB", "18 MiB")
+        return prior(command, args)
+
+    monkeypatch.setattr(smi, "query", query)
+    frame = smi.inventory(sensor["options"])
+    peer = frame["GPU-b"]["pids"][0]
+    assert peer["mib"] == 18 and "stable_mib" not in peer
+    assert frame["GPU-a"]["pids"][0]["stable_mib"] == 0

@@ -84,7 +84,7 @@ class Session:
 
 
 def monitor(session, channel, duration):
-    """After one complete request, EOF or extra input means the owner went away."""
+    """A local cancellation has a positive control message. EOF alone proves no disposition."""
     poller = select.poll()
     poller.register(channel, select.POLLIN | select.POLLHUP | select.POLLERR)
     until = time.monotonic() + duration
@@ -93,7 +93,7 @@ def monitor(session, channel, duration):
         if remaining <= 0:
             return "timeout"
         if poller.poll(min(remaining * 1000, 40)):
-            return "disconnect"
+            return "cancel" if os.read(channel.fileno(), 64) == b"cancel" else "disconnect"
     return "exited"
 
 
@@ -107,6 +107,8 @@ def supervise(packet, channel):
 
 
 def run_plugin(packet, channel):
+    from keel.reaper import Custody
+
     argv = [sys.executable, "-I", "-B", "-u", "-m", "keel.runner"]
     with tempfile.TemporaryDirectory() as scratch, tempfile.TemporaryFile() as request:
         with tempfile.TemporaryFile() as reply:
@@ -127,6 +129,7 @@ def run_plugin(packet, channel):
                 root = Path(attempt["run"]) / packet["call"][1]["stage"]
                 root.mkdir()
                 environment.update(KEEL_ATTEMPT_DIR=str(root), KEEL_CHECKPOINT_DIR=attempt["checkpoint"])
+            custody = Custody()
             group = Session(
                 argv,
                 stdin=request,
@@ -141,11 +144,16 @@ def run_plugin(packet, channel):
                     capture = Capture(root, group.child, packet["log_bytes"])
                 cause = monitor(group, channel, packet["duration"])
             finally:
-                group.stop(packet["grace"])
+                try:
+                    custody.begin({group.pgid}, signal.SIGTERM, packet["grace"])
+                finally:
+                    group.stop(packet["grace"])
+                    custody.finish()
             trace = dict(
                 pgid=group.pgid,
                 sid=group.pgid,
                 signals=group.signals,
+                detached=custody.history,
                 cause=cause,
                 exit=group.child.returncode,
             )
@@ -159,10 +167,16 @@ def run_plugin(packet, channel):
 def serve():
     with os.fdopen(int(sys.argv[1]), "rb") as frame:
         packet = json.load(frame)
+    if len(sys.argv) > 2 and packet["call"][2]:
+        from keel.lineage import announce
+
+        announce(int(sys.argv[2]))
     trace, body = supervise(packet, sys.stdin.buffer)
     record = json.dumps(trace).encode() + b"\n"
     if len(sys.argv) > 2:
         with os.fdopen(int(sys.argv[2]), "wb") as lock:
+            lock.seek(0)
+            lock.truncate()
             lock.write(record)
             lock.flush()
             os.fsync(lock.fileno())

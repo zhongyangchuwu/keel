@@ -11,6 +11,8 @@
 
 ## 从命令行观察
 
+`ddp.json` 为高优先级作业启用 `strict_priority`。等待四卡期间，低优先级作业不能在候选卡集内补位。删除该字段可恢复常规回填。`collective` 模板明确设定 `PYTHONHASHSEED`。`drain` 保留暂停状态，`cancel` 则请求存盘并封存为 `aborted`，再次运行需要 `requeue`。
+
 以下命令在仓库根目录运行。保持同一个环境和工作目录，可在另一个终端指定相同 `--home`。
 
 ```bash

@@ -83,8 +83,10 @@ def plan_for(db, row, machine=None):
 
 def active(db):
     return [
-        decode(row[0]) | {"state": row[1]}
-        for row in db.execute("SELECT context,state FROM tasks WHERE state IN ('running','uncertain')")
+        decode(row[0]) | {"state": row[1], "launched": bool(row[2])}
+        for row in db.execute(
+            "SELECT context,state,launched FROM tasks WHERE state IN ('running','uncertain')"
+        )
     ]
 
 

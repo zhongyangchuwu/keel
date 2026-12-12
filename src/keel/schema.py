@@ -51,10 +51,12 @@ def text(value):
     return value
 
 
-def variable(name):
+def variable(name, *, named=False):
+    require(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", text(name)), "bad environment name")
+    if named and name in {"PYTHONPATH", "PYTHONHASHSEED", "HOME"}:
+        return
     protected = {"PATH", "ENV", "BASH_ENV", "TMPDIR", "HOME", "GCONV_PATH", "SHELLOPTS", "IFS"}
     protected.update({"RANK", "LOCAL_RANK", "WORLD_SIZE", "LOCAL_WORLD_SIZE"})
-    require(re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", text(name)), "bad environment name")
     require(
         name not in protected
         and not name.startswith(("LD_", "DYLD_", "PYTHON", "NVIDIA_", "KEEL_", "MASTER_"))
@@ -63,19 +65,31 @@ def variable(name):
     )
 
 
-def runtime(profile, base):
+def check_value(name, value):
+    text(value)
+    if name == "PYTHONHASHSEED":
+        require(
+            value == "random" or (re.fullmatch("[0-9]+", value) and int(value) < 2**32), "invalid hash seed"
+        )
+    if name in {"PYTHONPATH", "HOME"}:
+        parts = value.split(os.pathsep) if name == "PYTHONPATH" else [value]
+        require(all(os.path.isabs(part) for part in parts), f"{name} must use absolute paths")
+    return value
+
+
+def runtime(profile, base, *, named=False):
     env = dict(base)
     explicit = profile.get("env", {})
     inherited = profile.get("inherit", [])
     require(isinstance(explicit, dict) and isinstance(inherited, list), "invalid environment declaration")
     for name, value in explicit.items():
-        variable(name)
+        variable(name, named=named)
         require(name not in env, "duplicate environment name")
-        env[name] = text(value)
+        env[name] = check_value(name, value)
     for name in inherited:
-        variable(name)
+        variable(name, named=named)
         require(name not in env and name in os.environ, f"duplicate or missing environment variable {name}")
-        env[name] = os.environ[name]
+        env[name] = check_value(name, os.environ[name])
     return env
 
 
@@ -111,7 +125,7 @@ def profile_for(host, spec):
         return {}, host["runtime_env"], host["search_path"]
     require(label(key) in host.get("profiles", {}), f"unknown profile {key}")
     template = host["profiles"][key]
-    env = runtime(template, host["runtime_env"])
+    env = runtime(template, host["runtime_env"], named=True)
     return template.get("resources", {}), env, template.get("path", host["search_path"])
 
 
@@ -136,9 +150,9 @@ def bind_runtime(host):
             environment = template.get("env", {})
             require(isinstance(environment, dict), "expected environment mapping")
             for name, value in environment.items():
-                variable(name)
-                text(value)
+                variable(name, named=True)
+                check_value(name, value)
             inherited = template.get("inherit", [])
             require(isinstance(inherited, list), "expected variable names")
             for name in inherited:
-                variable(name)
+                variable(name, named=True)

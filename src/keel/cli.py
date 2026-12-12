@@ -185,6 +185,11 @@ def screen(lines):
     return "\n".join(line if len(line) <= 110 else line[:109] + "…" for line in compact)
 
 
+def utilization(reading):
+    value = reading.get("utilization")
+    return "?" if value is None else f"{value}%"
+
+
 def board(data):
     title = "live" if data.get("live") else "snapshot"
     lines = [f"KEEL  {len(data['jobs'])} jobs  {title}  {data.get('boundary', '')}"]
@@ -198,7 +203,8 @@ def board(data):
         processes = reading.get("pids", [])
         used = sum(process["mib"] for process in processes)
         lines.append(
-            f"GPU {index:>3}  used {reading.get('used', '?')}/{reading.get('total', '?')}  "
+            f"GPU {index:>3}  util {utilization(reading)}  "
+            f"used {reading.get('used', '?')}/{reading.get('total', '?')}  "
             f"free {reading.get('free', '?')} MiB  procs {len(processes)} ({used} MiB)  {note}"
         )
     lines.append("JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT")
@@ -210,6 +216,9 @@ def board(data):
             stages.add(task["stage"])
             cards.extend(aliases.get(key, key) for key in task["placement"]["devices"])
         message = row["blocked"] or (row["latest"] or {}).get("reason")
+        if " (strict_priority: " in (row["blocked"] or ""):
+            demand, _, barrier = message.rpartition(" (")
+            message = barrier.removesuffix(")") + "  " + demand.removeprefix("waiting_gpus: ")
         details = " ".join(filter(None, (",".join(sorted(stages)), ",".join(cards), message)))
         lines.append(
             f"{row['job']:<16} {row['mode']:<10} {row['priority']:>4}  {row['state']:<10} "
@@ -242,7 +251,7 @@ def human(command, data):
         for card in data["devices"]:
             lines.append(
                 f"{card['index']}  {card['uuid']}  total {card['total']}  used {card['used']}  "
-                f"free {card['free']} MiB  processes {len(card['pids'])}"
+                f"free {card['free']} MiB  util {utilization(card)}  processes {len(card['pids'])}"
             )
         return screen(lines)
     if "jobs" not in data:

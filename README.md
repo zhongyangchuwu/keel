@@ -1,4 +1,4 @@
-# Keel 0.3.1 · 单机多卡实验队列
+# Keel 0.4.0 · 单机多卡实验队列
 
 Keel 在一台 Linux 服务器上统一运行训练、耦合评测和分条批处理。所有作业共用一个 SQLite WAL 账本、一套准入规则和 Linux subreaper 监督器。支持 CPU、整组独占 GPU、声明峰值后的叠跑，以及需签批和对账的付费阶段。
 
@@ -10,7 +10,7 @@ Keel 在一台 Linux 服务器上统一运行训练、耦合评测和分条批�
 
 ## 安装和离线体验
 
-需要 Python ≥ 3.11 和支持 WAL、flock、硬链接与 fsync 的本地文件系统。运行时直接依赖只有 cryptography。在仓库根目录运行以下命令。
+需要 Python ≥ 3.11、Linux pidfd、可读的 procfs 子进程列表，以及支持 WAL、flock、硬链接与 fsync 的本地文件系统。直接依赖为 cryptography 和 psutil。先用仓库中的离线示例验证环境。
 
 ```bash
 python3 -m venv .venv
@@ -22,6 +22,19 @@ python -I -B examples/research_workloads/demo.py
 ```
 
 演练使用虚拟卡、四个真实 CPU rank、回环套接字和本地模拟账单。脚本会发出排空请求、核对保存步数、续训、跑评测和扫描、热调并发，再对丢失响应的单条账单执行签名解封。临时账本自动清理。详见[四套蓝图](examples/research_workloads/README.md)。
+
+### 部署固定版本
+
+生产环境给每个版本单独安装 wheel。调度、提交和审计使用同一版本、同一环境。修改 editable 安装中的源码会改变内核摘要，旧作业可能因校验失败而停止派发。部署时先核对[发布校验值](docs/verification.md)。以下命令只安装和检查版本。
+
+```bash
+release="$PWD/.keel/prod/0.4.0"
+python3 -m venv "$release"
+"$release/bin/python" -m pip install dist/keel-0.4.0-py3-none-any.whl
+"$release/bin/python" -m pip check
+"$release/bin/keel" --version --json
+"$release/bin/keel-notify" --version --json
+```
 
 ## 建队、提交和观测
 
@@ -54,7 +67,7 @@ keel audit sweep
 |`keel watch ID --json`|读取状态、`open` 尝试、费用、`latest.execution` 中的退出码、信号、日志尾部和失败角色|
 |`keel logs ID --role R --tail 50 -f`|查看历史日志并跟随当前在途输出。省略角色则合并展示。`--json -f` 逐行输出 JSON|
 |`keel drain ID`、`keel resume ID`|停止补位或清除排空。连续任务收到存盘信号，耦合和分条任务允许在途完成。保留起点、用量和隔离|
-|`keel cancel ID`|排空并请求停止已领任务，激活前可撤销，激活后由持有管道的控制器通知监督进程|
+|`keel cancel ID`|请求停止并排空。standard 未启动行直接封存，正在退出的本地任务等待信号宽限后结算为 aborted。已完成行与待核账行保留。strict 激活后无可靠收据仍隔离|
 |`keel requeue ID`|为已停止的 standard 作业重开墙钟窗口，保留完成行、状态目录和历史。已被后继消费或仍有未决账单时拒绝|
 |`keel recover ID`|检查失锁的未结尝试。可重演落盘收据。仅靠 PID 和时间不能释放占位|
 |`keel audit ID [--anchor HEAD]`|核验清单、签名、父产物、事件链和对账封印。可要求先前保存的可信链头仍在链上|
@@ -88,11 +101,12 @@ keel-notify ack "$EVENT_ID" --json
 
 ## 声明任务与环境
 
-使用严格 UTF-8 JSON，作业和机器配置相对各自文件定位。`command` 是 argv 数组，Keel 不拼接 shell 命令。`cwd` 相对作业文件，`sources` 和脚本参数相对 `cwd`。二进制和列出的依赖均核对 SHA。直接传入的 `.py`、`.sh` 文件参数按核准的字节写入临时目录再执行。依赖包目录或 `__file__` 的程序建议使用 `python -m 包.入口`，配合固定部署和 `sources`。
+使用严格 UTF-8 JSON，作业和机器配置相对各自文件定位。`command` 是 argv 数组，Keel 不拼接 shell 命令。`cwd` 相对作业文件，`sources` 和脚本参数相对 `cwd`。推荐在固定、只读的代码目录中使用 `python -m 包.入口` 并列出 `sources`。直接指定的 `.py`、`.sh` 在原路径执行，保留 `__file__` 和相邻导入。提交和启动前均核对脚本、可执行文件与声明来源的 SHA。未列出的间接依赖以及最后一次核验后到程序实际读文件之间的变更仍须由部署方防止。
 
 ```json
 {
   "id": "train", "mode": "continuous", "seconds": 7200,
+  "priority": 100, "strict_priority": true,
   "gpus": 4, "exclusive": true, "mib": 57344, "launch": "per_device",
   "command": ["python", "-m", "experiment.train"],
   "stop_signal": "SIGUSR1", "grace_seconds": 90,
@@ -105,12 +119,13 @@ keel-notify ack "$EVENT_ID" --json
 - 耦合角色用 `depends_on` 声明服务依赖。被依赖者必须有 `ready`，支持 `tcp`、`http` 的 2xx 和 `file`。每个角色用 `KEEL_ADDR`、`KEEL_PORT` 或 `KEEL_READY_FILE`，客户端可用 `KEEL_SERVER_PORT` 或 `{role.server.port}`。服务自主选端口时，可用 `{role.server.ready_file}` 传递就绪文件路径。角色单独设置 `profile` 和资源。
 - 原生批处理指定 `inputs`、`workers` 和 `command`。输入是带唯一 `id` 的对象数组。支持 `{item.step}`、`{dep.fit}` 等单次参数替换。结构化内容可从 `KEEL_REQUEST_FILE` 读取。`requires` 声明派发前检查是否存在的路径，`pre_dispatch` 指定有限次重试等待秒数。
 - 机器 `profiles` 为每个角色或阶段复用环境及资源。`path` 是由绝对目录组成的 PATH，`env` 是静态字符串，`inherit` 列出从控制器读取的变量。机器级 `environment` 适用于所有工作，不应在此放专属密钥。默认只传入受审 PATH 和必要的内核变量，拒绝覆盖设备掩码、rank、加载器和签字变量等保留名。
+- 只有命名模板可以通过 `env` 或 `inherit` 声明 `HOME`、`PYTHONPATH` 和 `PYTHONHASHSEED`。前两者须为绝对路径，模块搜索路径不能含空段。种子为十进制无符号 32 位整数或 `random`。实际值进入审批摘要。`-I` 隔离解释器仍按 Python 规则忽略 Python 环境变量。含凭据的 HOME 应按角色分开。
 
 ```json
 {
   "train_env": {
     "path": "/opt/train/bin:/usr/bin",
-    "env": {"NCCL_DEBUG": "WARN"},
+    "env": {"NCCL_DEBUG": "WARN", "PYTHONHASHSEED": "19", "PYTHONPATH": "/opt/train/project"},
     "inherit": ["DATA_ROOT"],
     "resources": {"gpus": 4, "exclusive": true, "mib": 57344}
   }
@@ -129,8 +144,10 @@ keel probe examples/machine.json --json
 
 1. `priority` 越大越优先，同级按提交顺序。每次许可占一个机器槽，所需 GPU 一次配齐。大任务暂时放不下时，CPU 和安全的小任务可以先走。
 2. 每被其他作业授予许可越过一次，增加一次等待计数。达到机器 `backfill` 阈值后进入优先队列，保护可以在本机在途工作退出后凑齐的一组卡。外部长期占用、未解封的占位和不可满足的规格不保证进度。
-3. 原生命令默认独占，避开已有计算进程的卡。`exclusive:false` 必须声明每卡峰值 `mib`，叠跑要求双方同意，空闲量需覆盖已有承诺、新峰值和 `floor`。`avoid_busy:true` 可对所有类型避开存在计算 PID 的卡。
-4. 领取和激活分别采样。内置探针只调用配置中的 `nvidia-smi` 查询，按 UUID 关联显存和计算进程，并以开机 ID 与进程启动刻度识别 PID。发现缺卡、样本过期、身份不可查、索引变化或水位不足时拒绝派发。外部进程只读，采样不能阻止随后抢占显存。
+3. `strict_priority:true` 是可选的作业级屏障。经授权、满足前置条件且静态布局可行的候选在等待期间保护其候选卡集。低优先级作业即使已等待多轮或通过 `keel run ID` 定向启动也须避让。同级、其他卡和 CPU 可继续竞争。屏障不抢占已有许可。外部占用长期不释放时，重叠的低优先级工作可能长期等待。
+4. 放置器对整组打分。依次减少与更高优先级任务重叠的卡数、已有显存压力、缺失利用率的卡数与利用率总和，再最大化最紧张的卡的剩余空间，最后以物理序号确定顺序。`keel top --live` 展示 `utilization.gpu`。不支持此字段的驱动可从查询中移除该列，未知值显示为 `?`。
+5. 原生命令默认独占，避开已有计算进程的卡。叠跑须双方显式设置 `exclusive:false` 并声明每卡峰值 `mib`。`avoid_busy:true` 排除有外部或归属不明计算进程的卡。每张卡可新分配的 MiB 为 `free - floor - Σ max(0, 已声明峰值 - 已核实占用)`。只有内置探针能按受管进程树抵扣。未激活、隔离、测量变化或无法证明身份时按完整峰值保留。例子中空闲 35 GiB、安全水位 4 GiB、声明 52 GiB、确认 45 GiB，可再分配 24 GiB。
+6. 领取和激活分别采样。内置探针只调用配置中的 `nvidia-smi` 查询，按 UUID 关联显存和计算进程，并以开机 ID 与进程启动刻度识别 PID。缺卡、样本过期、探针错误、物理序号变化或水位不足时拒绝派发。外部进程只读，采样不能阻止随后抢占显存。
 
 ## 付费批处理和签名解封
 
@@ -185,6 +202,6 @@ keel resolve api evidence.json --as succeeded --json
 keel audit api --anchor "$HEAD" --json
 ```
 
-`data.sha` 是结果摘要，`data.seal` 是签名记录摘要。将 `data.head` 另存为可信的 `HEAD` 供复查。查无记录不足以证明未受理。不要直接修改 SQLite。进程监督要求可信工作留在受管组中，主机管理员仍可整体回滚本地状态。
+`data.sha` 是结果摘要，`data.seal` 是签名记录摘要。将 `data.head` 另存为可信的 `HEAD` 供复查。查无记录不足以证明未受理。不要直接修改 SQLite。监督器还会通过子进程树核验和 pidfd 回收自行 `setsid()` 的后代。可信应用应尽量留在受管进程组中。主机管理员仍可整体回滚本地状态。
 
 [六条不变量与架构](docs/invariants_and_architecture.md) · [发布验收和已知边界](docs/verification.md) · [旧版审计](docs/redteam_audit_v01.md) · [历史基线](docs/postmortem_archaeology.md)

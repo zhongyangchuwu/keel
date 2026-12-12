@@ -1,15 +1,19 @@
 """Conservative snapshots and all-or-nothing device matching on one machine."""
 
+from fractions import Fraction
+
 from . import PROTOCOL
 from .codec import encode, require
 from .schema import fields, integer
 
 
 def validate_reading(device, reading, indices):
-    fields(reading, ["free", "pids"], ["index", "uuid", "total", "used"])
+    fields(reading, ["free", "pids"], ["index", "uuid", "total", "used", "utilization"])
+    if reading.get("utilization") is not None:
+        require(integer(reading["utilization"]) <= 100, "invalid utilization")
     free = integer(reading["free"])
-    if len(reading) > 2:
-        fields(reading, ["index", "uuid", "total", "used", "free", "pids"])
+    if reading.keys() & {"index", "uuid", "total", "used"}:
+        fields(reading, ["index", "uuid", "total", "used", "free", "pids"], ["utilization"])
         index = integer(reading["index"])
         require(index not in indices, "duplicate physical device index")
         indices.add(index)
@@ -19,9 +23,11 @@ def validate_reading(device, reading, indices):
     require(isinstance(reading["pids"], list), "missing process snapshot")
     seen = set()
     for peer in reading["pids"]:
-        fields(peer, ["pid", "start", "mib"], ["name"])
+        fields(peer, ["pid", "start", "mib"], ["name", "stable_mib"])
         integer(peer["pid"], 1)
-        integer(peer["mib"])
+        amount = integer(peer["mib"])
+        if "stable_mib" in peer:
+            require(integer(peer["stable_mib"]) <= amount, "bad process counters")
         require(isinstance(peer.get("name", ""), str), "invalid process name")
         require(
             isinstance(peer["start"], str) and peer["start"].strip() and peer["pid"] not in seen,
@@ -57,7 +63,7 @@ def record_sample(db, host, observation, active, now):
         reading = sample.get(device)
         free = reading["free"] if reading else None
         alert = failure
-        if reading and free < traits["floor"] + reserved(active, device):
+        if reading and free < traits["floor"] + reserved(active, device, reading):
             alert = "low headroom"
         saved = db.execute(
             """INSERT INTO devices VALUES(?,?,?,?,?,?)
@@ -67,7 +73,7 @@ def record_sample(db, host, observation, active, now):
             WHERE devices.seen <= excluded.seen""",
             (device, stamp, stamp + host["max_age"], free, encode(reading), alert),
         )
-        if reading and host.get("avoid_busy") and reading["pids"]:
+        if reading and host.get("avoid_busy") and any("owner" not in p for p in reading["pids"]):
             continue
         # Concurrent sensors can finish out of order. Never overwrite a newer frame or
         # forfeit a valid FIFO grant solely because an identical fresh reading won the race.
@@ -81,7 +87,7 @@ def record_sample(db, host, observation, active, now):
         ):
             continue
         if not alert and device in host.get("pool", host["devices"]):
-            usable[device] = free
+            usable[device] = reading
     return usable
 
 
@@ -89,59 +95,98 @@ def occupants(active, device):
     for context in active:
         allocation = context["placement"]["devices"]
         if device in allocation:
-            yield allocation[device]
+            yield context, allocation[device]
 
 
-def reserved(active, device):
-    return sum(claim["mib"] for claim in occupants(active, device))
+def reserved(active, device, reading=None):
+    credits = (reading or {}).get("credits", {})
+    return sum(
+        max(0, claim["mib"] - credits.get(context.get("token"), 0))
+        for context, claim in occupants(active, device)
+    )
 
 
-def compatible(spec, device, traits, free, active):
-    if "kind" in spec and traits["kind"] != spec["kind"]:
-        return False
-    if "devices" in spec and device not in spec["devices"]:
-        return False
-    capacity = free - traits["floor"] - reserved(active, device)
-    if capacity <= 0 or ("mib" in spec and capacity < spec["mib"]):
-        return False
-    return all(spec.get("share") and other["share"] for other in occupants(active, device))
+def accepts(spec, device, traits):
+    return ("kind" not in spec or traits["kind"] == spec["kind"]) and (
+        "devices" not in spec or device in spec["devices"]
+    )
 
 
-def place(stage, host, snapshot, active, busy=()):
+def fits(spec, room):
+    return room > 0 and ("mib" not in spec or room >= spec["mib"])
+
+
+def load(active, device, reading, priority):
+    claims = list(occupants(active, device))
+    higher = any(ctx.get("priority", 0) > priority for ctx, _ in claims)
+    pressure = reserved(active, device, reading) + sum(peer["mib"] for peer in reading.get("pids", ()))
+    utilization = reading.get("utilization")
+    return higher, Fraction(pressure, reading.get("total", 1)), utilization is None, utilization or 0
+
+
+def extend(best, options, counts, weight, ordinal):
+    """Take this card at most once. Keep the best partial match for each vector of role counts."""
+    updated = best.copy()
+    for filled, (cost, margins, choice) in best.items():
+        for index, space in options:
+            if filled[index] >= counts[index]:
+                continue
+            next_counts = list(filled)
+            next_counts[index] += 1
+            key = tuple(next_counts)
+            assignment = list(choice)
+            assignment[index] += (ordinal,)
+            # Lexicographic minimization: the worst remaining margin is compared first.
+            # Extending two equal-sized partial assignments preserves this ordering.
+            value = (
+                tuple(a + b for a, b in zip(cost, weight)),
+                tuple(sorted((*margins, -space), reverse=True)),
+                tuple(assignment),
+            )
+            if key not in updated or value < updated[key]:
+                updated[key] = value
+    return updated
+
+
+def place(stage, host, snapshot, active, busy=(), *, priority=0):
     if len(active) >= host["slots"]:
         return None
-    candidates = []
-    for role, spec in stage.get("roles", {}).items():
-        options = [
-            device
-            for device, free in snapshot.items()
-            if not (spec.get("idle") and device in busy)
-            and compatible(spec, device, host["devices"][device], free, active)
-        ]
-        count = spec.get("count", 1)
-        if count > len(options):
-            return None
-        candidates.extend([(role, spec, options)] * count)
-
-    # Augmenting paths let a constrained role displace a flexible role.
-    owners = {}
-
-    def match(index, seen):
-        for device in candidates[index][2]:
-            if device in seen:
-                continue
-            seen.add(device)
-            if device not in owners or match(owners[device], seen):
-                owners[device] = index
-                return True
-        return False
-
-    if not all(match(index, set()) for index in range(len(candidates))):
+    roles = list(stage.get("roles", {}).items())
+    if not roles:
+        return dict(roles={}, devices={})
+    counts = tuple(spec.get("count", 1) for _, spec in roles)
+    pool = host.get("pool", host.get("devices", {}))
+    frames = {k: v if isinstance(v, dict) else {"free": v} for k, v in snapshot.items() if k in pool}
+    if sum(counts) > len(frames):
         return None
-    roles, devices = {}, {}
-    for device, index in owners.items():
-        role, spec, _ = candidates[index]
-        roles.setdefault(role, []).append(device)
-        amount = spec["mib"] if "mib" in spec else snapshot[device] - host["devices"][device]["floor"]
-        devices[device] = dict(mib=amount, share=spec.get("share", False), idle=spec.get("idle", False))
-    return dict(roles=roles, devices=devices)
+    cards = sorted(frames, key=lambda k: (frames[k].get("index", float("inf")), k))
+    best = {(0,) * len(roles): ((0, 0, 0, 0), (), ((),) * len(roles))}
+    available = {}
+    for ordinal, device in enumerate(cards):
+        reading = frames[device]
+        traits = host["devices"][device]
+        room = reading["free"] - traits["floor"] - reserved(active, device, reading)
+        available[device] = room
+        options = []
+        for i, (_, spec) in enumerate(roles):
+            if not accepts(spec, device, traits) or not fits(spec, room):
+                continue
+            if spec.get("idle") and (device in busy or reading.get("pids")):
+                continue
+            if any(not (spec.get("share") and other["share"]) for _, other in occupants(active, device)):
+                continue
+            options.append((i, room - spec["mib"] if "mib" in spec else room))
+        if options:
+            best = extend(best, options, counts, load(active, device, reading, priority), ordinal)
+    if counts not in best:
+        return None
+    allocation, devices = {}, {}
+    for (role, spec), selected in zip(roles, best[counts][2]):
+        allocation[role] = [cards[i] for i in selected]
+        for key in allocation[role]:
+            devices[key] = dict(
+                mib=spec.get("mib", available[key]),
+                share=spec.get("share", False),
+                idle=spec.get("idle", False),
+            )
+    return dict(roles=allocation, devices=devices)

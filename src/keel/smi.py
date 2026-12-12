@@ -35,6 +35,8 @@ def layout(args, query, columns):
     if set(flags) not in ({"csv", "noheader"}, {"csv", "noheader", "nounits"}):
         raise ValueError("expected CSV without header")
     keys = options[query].split(",")
+    if query == "--query-gpu" and "utilization.gpu" in keys:
+        columns = columns | {"utilization.gpu"}
     if set(keys) != columns or len(keys) != len(columns):
         raise ValueError(f"required query fields: {sorted(columns)}")
     return keys
@@ -86,6 +88,15 @@ def rows(raw, columns):
         yield dict(zip(columns, (cell.strip() for cell in row)))
 
 
+def utilization(text):
+    if text in (None, "N/A", "[N/A]", "-"):
+        return None
+    match = re.fullmatch(r"(\d+)\s*%?", text)
+    if not match or int(match[1]) > 100:
+        raise ValueError("invalid utilization")
+    return int(match[1])
+
+
 def cards(raw, columns):
     result, indices = {}, set()
     for row in rows(raw, columns):
@@ -100,6 +111,7 @@ def cards(raw, columns):
             raise ValueError("inconsistent physical memory")
         indices.add(index)
         result[uuid] = dict(index=index, uuid=uuid, total=total, used=used, free=free, pids=[])
+        result[uuid]["utilization"] = utilization(row.get("utilization.gpu"))
     if not result:
         raise Unavailable("no physical devices reported")
     return result
@@ -133,7 +145,14 @@ def processes(raw, columns, root):
             raise Changed("process vanished during sampling") from error
         if starts.setdefault(pid, start) != start:
             raise Changed("PID reused across devices")
-        result[key] = dict(pid=pid, name=name, start=f"{boot}/{start}", mib=memory(row["used_gpu_memory"]))
+        amount = row["used_gpu_memory"]
+        result[key] = dict(
+            pid=pid,
+            name=name,
+            start=f"{boot}/{start}",
+            mib=memory(amount),
+            stable_mib=memory(amount, free=True),
+        )
     return result
 
 
@@ -168,9 +187,11 @@ def inventory(options):
             continue
         if before.keys() != after.keys() or any(before[k]["start"] != v["start"] for k, v in after.items()):
             continue
-        for (uuid, _pid), peer in after.items():
+        for (uuid, pid), peer in after.items():
             if uuid not in result or peer["mib"] > result[uuid]["total"]:
                 raise ValueError("unmatched process memory")
+            if before[uuid, pid] != peer:
+                del peer["stable_mib"]
             result[uuid]["pids"].append(peer)
         return result
     raise Changed("unstable or invisible compute process identity")

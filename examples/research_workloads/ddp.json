@@ -1,5 +1,5 @@
 {
-  "id": "ddp", "mode": "continuous", "priority": 10,
+  "id": "ddp", "mode": "continuous", "priority": 10, "strict_priority": true,
   "profile": "collective", "seconds": 120, "launch": "per_device",
   "command": ["python3", "-u", "train.py", "6", "0.4"],
   "stop_signal": "SIGUSR1", "grace_seconds": 3,

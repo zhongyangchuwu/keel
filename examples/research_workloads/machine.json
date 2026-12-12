@@ -4,7 +4,7 @@
   "profiles": {
     "collective": {
       "resources": {"gpus": 4, "exclusive": true, "mib": 49152},
-      "env": {"NCCL_DEBUG": "WARN"}
+      "env": {"NCCL_DEBUG": "WARN", "PYTHONHASHSEED": "19"}
     },
     "service": {
       "resources": {"gpus": 1, "kind": "fast", "mib": 24576},

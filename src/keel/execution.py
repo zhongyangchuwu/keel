@@ -114,7 +114,8 @@ def recorded_trace(home, token):
     path = Path(home) / "locks" / token
     if path.is_file() and path.stat().st_size:
         try:
-            return decode(path.read_bytes())
+            value = decode(path.read_bytes())
+            return value if isinstance(value, dict) and "cause" in value else None
         except (OSError, ValueError):
             return None
     return None

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from .codec import decode
 from .ledger import authorization
-from .resources import place
+from .resources import accepts, fits, place
 from .spec import deployment
 from .storage import job_row, meta
 
@@ -28,13 +28,16 @@ def dependency(db, manifest, memo=None):
 
 def terminal(db, job, memo):
     manifest = decode(job_row(db, job)["manifest"])
+    rows = db.execute("SELECT stage,item,state FROM tasks WHERE job=?", (job,)).fetchall()
+    outcomes = {r[2] for r in rows}
+    if "aborted" in outcomes and not outcomes.intersection({"ready", "running", "uncertain"}):
+        return "failed"
     block = dependency(db, manifest, memo)
     if block:
         return "failed" if block.startswith("dependency_failed") else None
-    rows = db.execute("SELECT stage,item,state FROM tasks WHERE job=?", (job,)).fetchall()
-    states = {(stage, item): state for stage, item, state in rows}
-    if rows and all(state == "done" for state in states.values()):
+    if outcomes == {"done"}:
         return "done"
+    states = {(stage, item): state for stage, item, state in rows}
     for stage, item, state in rows:
         if state in ("running", "uncertain"):
             return None
@@ -128,10 +131,14 @@ class Candidate:
     def width(self):
         return sum(spec.get("count", 1) for spec in self.stage["roles"].values())
 
+    @property
+    def priority(self):
+        return self.entry.manifest["priority"]
+
     def rank(self):
         if self.aged:
             return (0, -self.skips)
-        return (1, -self.entry.manifest["priority"])
+        return (1, -self.priority)
 
     def review(self, engine, db, queued):
         if not self.entry.verify(db):
@@ -148,7 +155,30 @@ class Candidate:
         return True
 
 
-def reservation(candidate, snapshot, busy, live, samples):
+def priority_barriers(engine, db, candidates, samples):
+    """Strict priority is local to statically eligible devices. Aging cannot bypass it."""
+    barriers = {}
+    for item in candidates:
+        if not item.width or not item.entry.manifest["strict_priority"]:
+            continue
+        host = item.host
+        pool = host.get("pool", host.get("devices", {}))
+        potential = {key: samples.get(key, {}).get("total", float("inf")) for key in pool}
+        # An unsigned, invalid or structurally impossible gang may not hold the queue.
+        if not place(item.stage, host, potential, []) or not item.review(engine, db, True):
+            continue
+        for key, amount in potential.items():
+            traits = host["devices"][key]
+            if any(
+                accepts(spec, key, traits) and fits(spec, amount - traits["floor"])
+                for spec in item.stage["roles"].values()
+            ):
+                if key not in barriers or item.priority > barriers[key][0]:
+                    barriers[key] = (item.priority, item.job)
+    return barriers
+
+
+def reservation(candidate, snapshot, busy, live, samples, barred):
     """Reserve only a feasible gang that can open when our own running allocations finish."""
     host = candidate.host
     potential = snapshot.copy()
@@ -162,7 +192,7 @@ def reservation(candidate, snapshot, busy, live, samples):
                 draining.add(key)
                 reading = samples[key]
                 potential[key] = reading.get("total", reading["free"])
-    for key in held:
+    for key in held | barred:
         potential.pop(key, None)
     target = place(candidate.stage, host, potential, [], busy - draining)
     return set(target["devices"]) if target else set()
@@ -188,15 +218,21 @@ def choose(engine, db, candidates, snapshot, live, observation, *, target):
     """One transaction chooses one permit. Count other grants, never empty polls, toward aging."""
     busy = occupied(observation)
     protected = set()
+    samples = observation[1] if observation else {}
+    barriers = priority_barriers(engine, db, candidates, samples)
     queued = target is None
     boundary = "idle"
     for candidate in sorted(candidates, key=Candidate.rank):
+        barred = {key for key, (priority, _) in barriers.items() if priority > candidate.priority}
         if not queued and candidate.job != target:
             if candidate.aged and not protected and candidate.review(engine, db, True):
-                protected = reservation(candidate, snapshot, busy, live, observation[1])
+                protected = reservation(candidate, snapshot, busy, live, samples, barred)
             continue
-        remaining = {key: free for key, free in snapshot.items() if key not in protected}
-        allocation = place(candidate.stage, candidate.host, remaining, live, busy)
+        excluded = protected | barred
+        remaining = {key: frame for key, frame in snapshot.items() if key not in excluded}
+        allocation = place(
+            candidate.stage, candidate.host, remaining, live, busy, priority=candidate.priority
+        )
         protect = queued and not protected and candidate.aged and observation
         if (allocation or protect or not observation) and not candidate.review(engine, db, queued):
             continue
@@ -214,7 +250,15 @@ def choose(engine, db, candidates, snapshot, live, observation, *, target):
         reason = explain(candidate, remaining, busy, live)
         if protected and candidate.stage.get("roles"):
             reason += " (reserved for earlier gang)"
+        if barred and candidate.width:
+            blockers = set()
+            for key in barred:
+                traits = candidate.host["devices"][key]
+                if any(accepts(spec, key, traits) for spec in candidate.stage["roles"].values()):
+                    blockers.add(barriers[key][1])
+            if blockers:
+                reason += " (strict_priority: " + ", ".join(sorted(blockers)) + ")"
         db.execute("UPDATE jobs SET waiting=? WHERE id=?", (reason, candidate.job))
         if protect:
-            protected = reservation(candidate, snapshot, busy, live, observation[1])
+            protected = reservation(candidate, snapshot, busy, live, samples, barred)
     return None, boundary
