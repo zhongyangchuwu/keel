@@ -1,9 +1,9 @@
 {
-  "protocol": "keel/v1", "id": "paired", "inputs": "items.json",
+  "protocol": "keel/v2", "id": "paired", "inputs": "items.json",
   "limits": {"input": 400, "output": 80, "seconds": 3600},
   "stages": {
     "end_to_end": {
-      "plugin": "offline.py", "contract": "paired/v1", "nodes": ["desk"],
+      "plugin": "offline.py", "contract": "paired/v1",
       "timeout": 10, "workers": 1, "cost": {"input": 100, "output": 20},
       "roles": {
         "policy": {"kind": "large", "mib": 11264},

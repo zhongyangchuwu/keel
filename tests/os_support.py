@@ -29,7 +29,7 @@ def identity(pid):
     return (int(stat[2]), int(stat[3]), int(stat[19]))  # group, session, start time
 
 
-def signal_child(child, sig, *, group=False):
+def signal_child(child, sig):
     """An unreaped direct child, its own session leader. Never signal a stored integer."""
     assert isinstance(child, subprocess.Popen) and child.poll() is None
     assert child.pid > 1 and child.pid != os.getpgrp()
@@ -37,10 +37,7 @@ def signal_child(child, sig, *, group=False):
     # an unreaped child pins its PID until our waitpid, including on builds without pidfd_open.
     assert os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is None
     assert os.getpgid(child.pid) == os.getsid(child.pid) == child.pid
-    if group:
-        os.killpg(child.pid, sig)
-    else:
-        os.kill(child.pid, sig)
+    os.kill(child.pid, sig)
 
 
 @contextmanager
@@ -56,6 +53,16 @@ def new_session(*args, **kwargs):
             except subprocess.TimeoutExpired:
                 signal_child(child, signal.SIGKILL)
                 child.wait(5)
+
+
+def run_isolated(argv, *, timeout, check=False, **kwargs):
+    """Use the same ownership check on a hung test as on deliberate fault injection."""
+    with new_session(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **kwargs) as child:
+        stdout, stderr = child.communicate(timeout=timeout)
+        result = subprocess.CompletedProcess(argv, child.returncode, stdout, stderr)
+    if check:
+        result.check_returncode()
+    return result
 
 
 @pytest.fixture
@@ -78,14 +85,3 @@ def reap_recorded(pids):
         except ChildProcessError:
             pass
     return all(identity(pid) is None for pid in pids)
-
-
-def reap_group(leader):
-    # Only the fresh sshd session's adopted children. No waitpid(-1).
-    assert leader.returncode is not None and leader.pid > 1
-    try:
-        while os.waitpid(-leader.pid, os.WNOHANG)[0]:
-            continue
-    except ChildProcessError:
-        return True
-    return False

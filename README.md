@@ -1,70 +1,87 @@
 # keel · 龙骨
 
-Keel v0.1 为一台控制机和少量本地或 SSH 执行节点提供可签批、可排空、可对账的实验执行。它使用单机 SQLite WAL、文件锁、Ed25519 签名和不可覆盖的内容对象。前台命令退出后不需要维护后台服务。
+Keel 0.2.0 管理**一台 Linux 服务器**上的 CPU 和多张物理 GPU。前台命令在同一本 SQLite 账本上领取任务、保留预算、回收进程组并核对收据。退出后无需常驻服务。
 
-## 安装和离线验证
+协议为 `keel/v2`。已经删除多机路由、SSH 后端和旧格式支持。请新建账本。旧任务须在原环境查清状态，新建队列会生成新的调用键，不能当作续跑。
 
-在 Linux、Python 3.11 及以上环境执行。生产运行只依赖 cryptography。测试额外安装 pytest 和 Hypothesis。
+## 安装和试运行
+
+需要 Python 3.11 以上版本和支持 WAL、flock、硬链接与 fsync 的本地文件系统。生产安装只声明 cryptography 一项直接依赖。在仓库根目录执行以下命令。
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -e '.[test]'
+python -m pip install .
 keel --version
-python -m pytest -q -s
-python tools/sloc.py
-python examples/spotter_adapter_blueprint/dry_run.py
+python -B examples/spotter_adapter_blueprint/dry_run.py
 ```
 
-示例在临时目录生成专用测试密钥和队列。两个节点都由本地 CPU 子进程模拟，设备名和数值全是虚构数据。不会连接 SSH、加载模型或读取显卡。见 [适配说明](examples/spotter_adapter_blueprint/README.md)。
+[离线示例](examples/spotter_adapter_blueprint/README.md) 在临时目录完成真实签批、子进程派发、分阶段回放与审计。任务、设备和账单使用合成数据。预期两个作业分别完成 4/4 和 16/16。
 
-## 第一次从命令行运行
+## 从待审到执行
 
-下面只执行示例的本地合成双卡流程。预先设置 `KEEL_HOME` 或使用 `--home DIR`。真实工作区应由签批人单独保管密钥，Agent 只能获得公钥和已签批许可。
+下例用仓库里的合成作业体验单机流程。请留在同一个 shell，先审查配置、输入、插件和清单摘要。
 
 ```bash
+umask 077
 work=$(mktemp -d)
 export KEEL_HOME="$work/ledger"
-example=examples/spotter_adapter_blueprint
-public=$(keel keygen "$work/reviewer" --json | python -c 'import json,sys; print(json.load(sys.stdin)["data"]["public"])')
-keel init "$example/topology.json" --public "$public"
-keel submit "$example/paired.json"
+export KEEL_SIGNING_KEY="$work/reviewer"
+demo=examples/spotter_adapter_blueprint
+keel keygen
+keel init "$demo/topology.json"
+keel submit "$demo/paired.json"
 keel watch paired
 ```
 
-审查提交清单与输入后，将 `SHA` 设为核准的 64 位摘要。在真实工作区不要自动批准程序刚刚给出的未知内容。
+`keygen` 创建独占私钥和对应的 `.pub` 文件。重复执行不会覆盖密钥。真实使用请在稳定的私有目录保存密钥，私钥须归当前签批人所有、单个硬链接、无组和其他用户权限，通常为 0600。显式 `--key FILE` 优先于 `KEEL_SIGNING_KEY`。初始化按显式 `--public-file FILE` 或 `--public HEX`、`KEEL_PUBLIC_KEY_FILE`、私钥路径附加 `.pub` 的顺序发现公钥。初始化后公钥固化在账本中。
+
+将 `SHA` 设为核准的 64 位摘要。签批人可以只批准某个阶段。Agent 运行与观测时无需私钥。若使用不同系统账户，应为账本和运行环境配置适当的访问权限，不能依靠环境变量隐藏同一账户可读的密钥。
 
 ```bash
-keel approve paired --key "$work/reviewer" --sha "$SHA"
+keel approve paired --sha "$SHA"
 keel run paired
-keel audit paired --json
-keel top
+keel watch paired --json
+keel audit paired
 ```
 
-`approve` 默认签批该作业的全部阶段，使用 `--stage NAME` 可分批授权。任务命令 `run ID [--stage NAME]` 只消费获批且其同条目依赖已经满足的阶段。启动时自动扫描遗留许可，执行到没有可立即派发的任务为止。确定未受理的请求按配置退避等待。因预算、设备或尚未授权而停下时，解除条件后再次运行即可。两个终端可以并发运行同一队列。需要持续等待容量时可用 `keel run ID --wait --poll 1`。它在前台工作，每次补位都重读控制。drain 后本次运行随在途项闭合而退出，resume 只改标志，之后重新运行即可。
+同一服务器的所有进程应使用同一个 `KEEL_HOME`，也可显式给出 `--home DIR`。未指定时使用当前目录下的 `.keel`。切换目录或虚拟环境可能改变账本位置或已签批的 PATH。
 
-## 操作面
+## 运行中控制
 
-所有子命令均支持 `--json`。可用 `keel --help` 和 `keel control --help --json` 发现可用参数。成功返回 `{protocol,command,ok,data}`，命令错误返回 `{protocol,command,ok,error}` 和非零退出码。协议名为 `keel/v1`。审计发现损坏时保留 data.issues 并非零退出。命令成功表示已执行操作，判断实验完成请检查 `data.jobs[].state` 与各阶段分母。
-
-|命令|含义|
+|命令|行为|
 |---|---|
-|`control ID --input N --output N --seconds N`|按需提供部分字段，热调整累计上限，不超过签批值|
-|`control ID --stage NAME --workers N`|调整阶段并发，零为暂停该阶段|
-|`control ID --seconds N --key PRIVATE --sha SHA`|签批人在线扩额。input、output 和带 stage 的 workers 也可同时调整|
-|`drain ID`、`resume ID`|持久暂停新领取或恢复许可，不中断在途项，不重置计费或墙钟|
-|`watch ID`、`top`|单次一致快照，查看进度、使用量、预留、最近采样及告警|
-|`audit ID`|核对签批来源、对象哈希与父链，JSON 附事件和对象索引|
-|`recover ID`|对账失去锁的许可，不启动任何阶段|
-|`resolve ID evidence.json --key PRIVATE`|以签批人确认的外部查单证据关闭 uncertain 项|
+|`keel approve ID --stage NAME --sha SHA`|仅授权指定阶段。省略阶段则签批整个作业|
+|`keel run ID [--stage NAME] [--wait --poll 1]`|先恢复失锁许可，再前台执行。默认等完在途和已确认未受理的退避。加 `--wait` 可等容量、额度或并发变化|
+|`keel control ID --stage NAME --workers N`|调整并发，零表示停止给这个阶段补位|
+|`keel control ID --input N --output N --seconds N`|调整累计护栏，可只改一项。已领许可保留，首次领取后的暂停和退出时间也计入墙钟|
+|`keel control ID --seconds N --sha SHA`|签批人扩额。仅配置了私钥路径不会自动扩额|
+|`keel drain ID`|停止新领取，等在途自然结束|
+|`keel cancel ID`|停止新领取，撤掉尚未激活的许可，并通知控制进程终止在途任务组。返回值 requested 为请求数|
+|`keel resume ID`|清除暂停标记。需要时再运行 `keel run ID`。保留消耗、冷却和隔离|
+|`keel top`、`keel watch ID`|读取已记录快照和告警，不刷新采样、不恢复任务|
+|`keel audit ID [--anchor HEAD]`|核对签批、父链、收据、事件与签名对账。可要求先前可信的事件摘要仍在链上|
 
-每次领取都要满足两个用量上限。已用量、未结算项目的最大用量和本次最大用量之和不得越线。运行中的新增限制不取消已领许可。墙钟按首次领取后的实际秒数计算，包含暂停、退出和重启的时间。签批人扩大上限时签署新的额度，不重置用量、幂等键或已批的阶段集合。改动配置原文会触发漂移保护，日常热控制请使用 control。
+`--json` 可置于子命令前或后，标准输出只有一个 JSON 对象。成功包含 `protocol, command, ok, data`。命令错误返回非零和 `error.type, error.message`。写锁冲突还提供 `code="SQLITE_BUSY", retryable=true`。重试账本命令前先检查 `watch` 和 `recover`，不要自行重发业务调用。审计发现损坏时返回非零、`ok=false`，细节在 `data.issues`。命令成功与作业完成分开判断，请检查 `data.jobs[].state` 和各阶段计数。
 
-## 如何写插件
+## 采集和分配显卡
 
-配置和切片用 UTF-8 JSON。节点名由拓扑提供，节点声明 `slots`，可选 SSH 别名与 Python 路径，同一物理机只登记一次。每个阶段声明 `plugin`、`contract`、`nodes`、`timeout` 和 `workers`。配置文件路径相对所属 JSON 文件解析。没有 roles 时是纯 CPU。角色的 `mib` 是单设备峰值承诺，`kind`、`devices`、`count` 和 `share` 可选。角色之间总是选不同设备，共租须双方都同意。设备声明 `kind` 和 `floor`，带显卡节点还须提供 `probe` 和 `max_age`，不允许缺样放行。
+```bash
+keel probe examples/machine.json
+keel probe examples/machine.json --json
+```
 
-插件是已审核的单文件 Python，入口为 `def run(request)`。隔离解释器在临时工作目录执行源码。包外依赖由使用者固定在节点解释器环境中。请求含 `protocol,kind,job,stage,key,token,item,params,parents,contract,cost,roles,devices`。父项按名称提供 `sha,contract,data`。插件返回可序列化的 JSON 对象。真实服务插件须把 key 传给支持幂等的服务，禁用隐式重试，限制最大收费，凭证通过受保护的执行环境提供。不要把凭证写入参数、证据或返回值。
+`probe` 使用[配置中的只读查询](examples/machine.json)列出全部物理卡，无需初始化队列。把示例中的占位 UUID 换成实机完整 UUID，逐卡设置 `kind` 和安全余量 `floor`，再用于 `keel init`。只运行 CPU 时用 `{"slots":4}` 即可。不要用离线演示的虚构余量调度实际工作。
+
+- `probe.command` 设为可信的 nvidia-smi 可执行文件。可指定绝对路径、`proc_root`、查询列顺序和有无单位。参数必须是指定的两种查询与无表头 CSV。没有 shell 拼接。
+- `data.devices[]` 包含 `index, uuid, total, used, free, pids`。显存以 MiB 计。每个计算进程含 `pid, name, mib, start`，启动身份由本次开机 ID 和进程启动时钟刻度构成。同一 PID 可出现于多张卡。驱动保留空间使 used 与 free 之和可能小于 total。
+- 没有可用工具、驱动或设备时，清单返回 `available=false` 和原因。缺卡、读数畸形、身份不可见、采样超期都会阻止相关设备任务启动。准入和激活分别采样，`max_age` 为秒。
+- 机器级 `slots` 限制活动尝试总数。`roles` 为各角色声明单卡峰值 `mib`，还可指定 `count, kind, devices, share`。一个任务所需设备一次配齐并且互异。不同任务仅在双方同意且有足够余量时共享。未结算尝试继续占槽并保留峰值。
+- 只读取外部进程的显存和身份，不对其发送信号。采样无法阻止其他用户在下一瞬间分配显存。
+
+## 插件与签批范围
+
+[配置示例](examples/spotter_adapter_blueprint/split.json)和输入使用 UTF-8 JSON。相对文件名按所在 JSON 文件定位。每阶段必须有 `plugin, contract, timeout, workers`，可有 `cost, needs, params, roles`。插件必须是经审查的单文件 Python，只有一个 `run(request)` 入口。请求包含 `protocol, kind, job, stage, key, token, item, params, parents, contract, cost, roles, devices`。每个父项提供 `sha, contract, data`。
 
 ```python
 def run(request):
@@ -74,25 +91,50 @@ def run(request):
     }
 ```
 
-探针入口相同，收到 `protocol,kind,devices`，返回逐设备的 `{"free": 空闲MiB, "pids": [{"pid": 整数, "start": "启动身份", "mib": 占用MiB}]}` 映射。应使用稳定物理标识、可区别重启和 PID 复用的启动身份，采样失败抛错，禁止捏造空闲值。未提供探针时只支持 CPU。可选的 [全卡 NVML 探针](examples/nvidia_probe.py) 要求节点另装 nvidia-ml-py，只在合成数据上通过了测试。SSH 节点使用已配置的 OpenSSH 别名、BatchMode 及严格主机密钥校验。各次调用经 stdin 传入源码和 JSON，没有常驻远端组件。
+审批摘要绑定主机配置、内核、源码、输入、参数和运行环境摘要。默认不继承控制端环境。必要变量名在机器配置 `environment` 数组声明，值和 PATH 在启动前重新核对。禁止传入签字、解释器加载和设备控制等保留变量。请固定解释器、可执行文件和第三方依赖，秘密值不要放进配置、输出或证据。不得让插件内部静默重试收费操作。请把逻辑键传给支持幂等的服务。
 
-## 崩溃时先看证据
+插件在独立会话和临时目录执行，标准输出和错误输出丢弃，返回值走专用文件描述符。机器配置 `reply_bytes` 可限制接收长度，默认 8 MiB。超时、Ctrl+C、取消或控制器消失时，监督进程对自己创建且核验归属的组发 SIGTERM，等待 `grace` 秒后向仍存活的组发 SIGKILL，再收割后代。默认宽限 0.5 秒。监督机制要求工作进程留在受管组中。
 
-重启后先执行 `keel recover ID` 或直接 `keel run ID`。只被预留的任务可恢复为 ready。已激活的调用若没有可核对的完整响应，进入 `uncertain`，预算和资源继续保留。已持久化的成功收据可直接结算。超出声明用量的有效账单会阻止整个作业新增派发，必须按原回执对账。用 `keel watch ID --json` 查看 `open` 中的 key 和 token。向供应商按 key 查单，并在确认远端已结束后准备包含 `token`、非空 `proof`、`response` 的 JSON。response 必须是原始的合约成功响应，或有可信证明的未受理响应 `{"status":429,"key":"…","admitted":false,"proof":"…"}`。只有后一种能在仍有退避档时重试。查不到记录本身不证明请求未被接受。无充分证据时保留隔离。
+## 解除 uncertain
 
-以下是核对成功的证据形状。请使用供应商返回的实际数据、版本和用量，勿把示例值用于对账。
+```bash
+keel recover ID
+keel watch ID
+keel watch ID --json
+```
+
+仅预留的失锁许可可安全归还。已经激活的许可若缺少可验证的响应，保留资源和费用。用 `data.jobs[0].open[]` 中的 `key` 查询该次逻辑操作，记录本次 `token`。确认工作已停止并独立核实账单后，写一份证据文件。下面的占位值须替换成真实记录。
 
 ```json
 {
-  "token": "<the open attempt token>",
-  "proof": "<verified provider record and remote job termination>",
+  "token": "<本次尝试的 token>",
+  "proof": "<可查验的外部凭据>",
   "response": {
-    "status": "ok", "key": "<the stable operation key>", "contract": "decision/v3",
+    "status": "ok", "key": "<逻辑键>", "contract": "decision/v3",
     "data": {"action": "example"}, "usage": {"input": 23, "output": 7}
   }
 }
 ```
 
-**边界**　Keel 没有跨供应商的原子事务。断电时可能漏派或无法自动找回答案。外部进程可在采样之后抢占资源，Keel 不给它们发信号，也无法保证第三方不会 OOM。私钥需要与 Agent 的权限边界分离。请保护数据库、信任根、解释器与执行环境。已签批插件被视为可信，临时目录和显卡环境变量不能隔离恶意代码。勿并行运行同一账本的不同副本。
+|处置|证据中的 response|结果|
+|---|---|---|
+|`succeeded`|如上，契约、内容、计费须已核实。已有超额收据时须与原件完全一致|写入补录对象，状态 done|
+|`requeue`|`{"status":429,"key":"<逻辑键>","admitted":false,"proof":"<明确未受理的证明>"}`|须仍有已批准的退避档。状态 ready，冷却后使用相同 key 和新 token|
+|`aborted`|`{"status":"aborted","key":"<逻辑键>","usage":{"input":1,"output":0}}`|按最终账单入账并终止，状态 aborted，依赖该结果的后续阶段不能执行|
 
-[历史反例与基线](docs/postmortem_archaeology.md) · [状态机和失效窗口](docs/invariants_and_architecture.md) · [验收记录](docs/verification.md)
+以下命令以补录成功为例。同一 token 只接受一次处置。签字前要核对隔离记录，重新发放许可前还会核对上一次未受理凭据、逻辑键和尝试号。记录损坏时先运行 `audit`，不要修改数据库状态。单纯查不到记录不能证明可以重试。
+
+```bash
+keel resolve ID evidence.json --as succeeded --json
+keel audit ID --anchor "$HEAD" --json
+```
+
+```json
+{"protocol":"keel/v2","command":"resolve","ok":true,"data":{"job":"ID","token":"…","action":"succeeded","state":"done","sha":"…","seal":"…","head":"…"}}
+```
+
+`sha` 标识结果对象，`seal` 标识签名记录，`HEAD` 取自返回的 `data.head`，请另存至可信位置。原收据保留。对账只改账本，后续执行由 `run` 负责。
+
+**信任边界**　插件和签批人须可信。进程组与环境变量不能约束主动逃离会话的代码。事件只追加，签名和摘要可揭示受损记录，但拥有整机权限的人可以回滚整份账本和本地公钥。账外锚点、可靠存储与外部查单依然必要。
+
+[六条不变量](docs/invariants_and_architecture.md) · [旧版红队审计](docs/redteam_audit_v01.md) · [发布验证](docs/verification.md) · [历史基线](docs/postmortem_archaeology.md)

@@ -6,28 +6,55 @@ import shutil
 import sqlite3
 import tempfile
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from .codec import decode, encode, publish, require, sync_dir
+from .codec import decode, digest, encode, publish, require, sync_dir
 from .spec import load, topology
 
-TABLES = (
-    "CREATE TABLE meta (queue TEXT PRIMARY KEY, public TEXT, topology TEXT, node_sha TEXT)",
-    """CREATE TABLE jobs (id TEXT PRIMARY KEY, path TEXT, manifest TEXT, signatures TEXT,
-       control TEXT, caps TEXT, started REAL, cooldown REAL DEFAULT 0)""",
-    """CREATE TABLE tasks (job TEXT, stage TEXT, item TEXT, state TEXT DEFAULT 'ready',
-       attempt INTEGER DEFAULT 0, token TEXT UNIQUE, context TEXT, launched INTEGER DEFAULT 0, sha TEXT, reason TEXT,
-       used_in INTEGER DEFAULT 0, used_out INTEGER DEFAULT 0,
+TASKS = """CREATE TABLE tasks (job TEXT, stage TEXT, item TEXT, state TEXT DEFAULT 'ready',
+       attempt INTEGER DEFAULT 0, token TEXT UNIQUE, context TEXT, launched INTEGER DEFAULT 0,
+       sha TEXT, reason TEXT, used_in INTEGER DEFAULT 0, used_out INTEGER DEFAULT 0,
+       cancelled INTEGER DEFAULT 0,
        PRIMARY KEY(job, stage, item), FOREIGN KEY(job) REFERENCES jobs(id),
-       CHECK (state IN ('ready','running','uncertain','failed','done')))""",
-    "CREATE INDEX live ON tasks(state,job,stage)",
-    "CREATE TABLE devices (node TEXT, device TEXT, seen REAL, expires REAL, low INTEGER, sample TEXT, alert TEXT,"
-    " PRIMARY KEY(node,device))",
-    "CREATE TABLE events (seq INTEGER PRIMARY KEY, at REAL, job TEXT, event TEXT, detail TEXT)",
+       CHECK (state IN ('ready','running','uncertain','failed','aborted','done')))"""
+LIVE = "CREATE INDEX live ON tasks(state,job,stage)"
+CHECKPOINTS = (
+    """CREATE TRIGGER keep_event BEFORE DELETE ON events
+       BEGIN SELECT raise(ABORT,'immutable event'); END""",
+    """CREATE TRIGGER no_edit BEFORE UPDATE ON events
+       BEGIN SELECT raise(ABORT,'immutable event'); END""",
+    """CREATE TRIGGER no_overwrite BEFORE INSERT ON events
+       WHEN EXISTS(SELECT 1 FROM events WHERE seq=new.seq)
+       BEGIN SELECT raise(ABORT,'immutable event'); END""",
+    """CREATE TABLE resolutions (token TEXT PRIMARY KEY, job TEXT NOT NULL,
+       seal TEXT NOT NULL, head TEXT NOT NULL, FOREIGN KEY(job) REFERENCES jobs(id))""",
+    """CREATE TRIGGER keep_resolution BEFORE DELETE ON resolutions
+       BEGIN SELECT raise(ABORT,'immutable reconciliation'); END""",
+    """CREATE TRIGGER no_rewrite BEFORE UPDATE ON resolutions
+       BEGIN SELECT raise(ABORT,'immutable reconciliation'); END""",
+    """CREATE TRIGGER no_replace BEFORE INSERT ON resolutions
+       WHEN EXISTS(SELECT 1 FROM resolutions WHERE token=new.token)
+       BEGIN SELECT raise(ABORT,'immutable reconciliation'); END""",
+    "PRAGMA user_version=2",
 )
+TABLES = (
+    "CREATE TABLE meta (queue TEXT PRIMARY KEY, public TEXT, topology TEXT, topology_sha TEXT)",
+    """CREATE TABLE jobs (id TEXT PRIMARY KEY, path TEXT, manifest TEXT, signatures TEXT,
+       control TEXT, caps TEXT, started REAL, cooldown REAL DEFAULT 0, last_seen REAL, head TEXT)""",
+    TASKS,
+    LIVE,
+    """CREATE TABLE devices (device TEXT, seen REAL, expires REAL,
+       low INTEGER, sample TEXT, alert TEXT, PRIMARY KEY(device))""",
+    "CREATE TABLE events (seq INTEGER PRIMARY KEY, at REAL, job TEXT, event TEXT, detail TEXT)",
+    *CHECKPOINTS,
+)
+
+
+def advance(previous, seq, at, job, event, detail):
+    return digest([previous, seq, float(at), job, event, detail])
 
 
 def meta(db):
@@ -54,10 +81,12 @@ def active(db):
 
 
 def tally(rows, states):
-    return {
-        key: sum(row[field] for row in rows if row["state"] in states)
-        for key, field in [("input", "used_in"), ("output", "used_out")]
-    }
+    totals = dict.fromkeys(("input", "output"), 0)
+    for row in rows:
+        if row["state"] in states:
+            totals["input"] += row["used_in"]
+            totals["output"] += row["used_out"]
+    return totals
 
 
 class Store:
@@ -74,30 +103,42 @@ class Store:
             require(
                 create != self.path.exists(), "queue already exists" if create else "queue not initialized"
             )
-            temporary = create or (read and self._hot())
-            with tempfile.TemporaryDirectory() if temporary else nullcontext() as private:
-                db = self._connect(read, private)
-                try:
-                    with db:
-                        if not read:
-                            if create:
-                                require(
-                                    db.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal", "no WAL"
-                                )
-                            db.execute("PRAGMA synchronous=FULL")
-                            db.execute("PRAGMA foreign_keys=ON")
-                            db.execute("BEGIN IMMEDIATE")
-                        else:
-                            db.execute("PRAGMA query_only=ON")
-                            db.execute("BEGIN")
-                        yield db
-                finally:
-                    db.close()
+            # A write-capable WAL connection can create sidecars even before its first update.
+            # Reject foreign schemas from a read-only snapshot, including uncheckpointed WAL.
+            if not create:
+                with self._snapshot() as snapshot:
+                    if read:
+                        yield snapshot
+                        return
+            with tempfile.TemporaryDirectory() if create else nullcontext() as private:
+                with closing(self._connect(False, private)) as db, db:
+                    if create:
+                        require(db.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal", "no WAL")
+                    db.execute("PRAGMA synchronous=FULL")
+                    db.execute("PRAGMA foreign_keys=ON")
+                    db.execute("BEGIN IMMEDIATE")
+                    if not create:
+                        self._version(db)
+                    yield db
                 if create:
                     # Close/checkpoint a private empty ledger before publishing its name.
                     publish(self.path, (Path(private) / self.path.name).read_bytes())
         finally:
             os.close(fd)
+
+    @contextmanager
+    def _snapshot(self):
+        with tempfile.TemporaryDirectory() if self._hot() else nullcontext() as private:
+            with closing(self._connect(True, private)) as db:
+                db.execute("PRAGMA query_only=ON")
+                db.execute("BEGIN")
+                self._version(db)
+                yield db
+
+    @staticmethod
+    def _version(db):
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        require(version == 2, "unsupported ledger version, choose a new home")
 
     def _hot(self):
         wal = self.path.with_suffix(".db-wal")
@@ -120,24 +161,31 @@ class Store:
     def init(self, topology_path, public):
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(public))
         path = Path(topology_path).absolute()
-        node_sha = topology(path)[2]
+        topology_sha = topology(path)[2]
         self.home.mkdir(parents=True, mode=0o700, exist_ok=True)
         with self.transaction(create=True) as db:
             for name in ("locks", "receipts", "objects"):
                 (self.home / name).mkdir(mode=0o700, exist_ok=True)
             for sql in TABLES:
                 db.execute(sql)
-            db.execute("INSERT INTO meta VALUES(?,?,?,?)", (uuid.uuid4().hex, public, str(path), node_sha))
+            db.execute(
+                "INSERT INTO meta VALUES(?,?,?,?)", (uuid.uuid4().hex, public, str(path), topology_sha)
+            )
             result = meta(db)
         sync_dir(self.home)
         sync_dir(self.home.parent)
         return result
 
-    def event(self, db, job, event, **detail):
-        db.execute(
+    def event(self, db, job, event, *, at=None, **detail):
+        at = self.clock() if at is None else at
+        previous = db.execute("SELECT head FROM jobs WHERE id=?", (job,)).fetchone()[0]
+        cursor = db.execute(
             "INSERT INTO events(at,job,event,detail) VALUES(?,?,?,?)",
-            (self.clock(), job, event, encode(detail)),
+            (at, job, event, encode(detail)),
         )
+        head = advance(previous, cursor.lastrowid, at, job, event, detail)
+        db.execute("UPDATE jobs SET head=? WHERE id=?", (head, job))
+        return head
 
     def submit(self, path):
         path = Path(path).absolute()
@@ -154,9 +202,10 @@ class Store:
                 "INSERT INTO jobs(id,path,manifest,signatures,control,caps) VALUES(?,?,?,?,?,?)",
                 (job, str(path), encode(plan.manifest), encode({}), encode(control), encode(caps)),
             )
-            db.executemany(
-                "INSERT INTO tasks(job,stage,item) VALUES(?,?,?)",
-                ((job, stage, item) for stage in plan.stages for item in plan.inputs),
-            )
+            for stage in plan.stages:
+                db.executemany(
+                    "INSERT INTO tasks(job,stage,item) VALUES(?,?,?)",
+                    ((job, stage, item) for item in plan.inputs),
+                )
             self.event(db, job, "pending", sha=plan.sha)
             return dict(job=job, state="pending", sha=plan.sha, manifest=plan.manifest)

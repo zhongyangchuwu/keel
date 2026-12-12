@@ -1,0 +1,57 @@
+Built twice with SOURCE_DATE_EPOCH=1797083747
+7678853408cd50f05aaf3578fb106fa22ff4aaec3b4eae6b0f86a54f38432277  .keel/release-a/wheel/keel-0.2.0-py3-none-any.whl
+7678853408cd50f05aaf3578fb106fa22ff4aaec3b4eae6b0f86a54f38432277  .keel/release-b/wheel/keel-0.2.0-py3-none-any.whl
+7678853408cd50f05aaf3578fb106fa22ff4aaec3b4eae6b0f86a54f38432277  dist/keel-0.2.0-py3-none-any.whl
+pip==26.2.1
+Looking in links: /tmp/keel-deps
+Processing ./dist/keel-0.2.0-py3-none-any.whl
+Processing /tmp/keel-deps/cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl (from keel==0.2.0)
+Processing /tmp/keel-deps/cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl (from cryptography>=41->keel==0.2.0)
+Processing /tmp/keel-deps/pycparser-3.12-py3-none-any.whl (from cffi>=2.0.0->cryptography>=41->keel==0.2.0)
+Installing collected packages: pycparser, cffi, cryptography, keel
+
+Successfully installed cffi-2.1.1 cryptography-51.0.1 keel-0.2.0 pycparser-3.12
+No broken requirements found.
+Runtime installation
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.2.0
+pip==26.2.1
+pycparser==3.12
+Verified 15 installed modules against source bytes at /data/code/keel/.keel/release-env/lib/python3.14/site-packages/keel
+{"command":"version","data":{"version":"0.2.0"},"ok":true,"protocol":"keel/v2"}
+keel 0.2.0
+With test extras
+Looking in links: /tmp/keel-deps
+Processing ./dist/keel-0.2.0-py3-none-any.whl (from keel==0.2.0)
+Requirement already satisfied: cryptography>=41 in ./.keel/release-env/lib/python3.14/site-packages (from keel==0.2.0->keel==0.2.0) (51.0.1)
+Processing /tmp/keel-deps/pytest-9.2.0-py3-none-any.whl (from keel==0.2.0->keel==0.2.0)
+Processing /tmp/keel-deps/hypothesis-6.151.9-py3-none-any.whl (from keel==0.2.0->keel==0.2.0)
+Processing /tmp/keel-deps/coverage-7.18.0-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl (from keel==0.2.0->keel==0.2.0)
+Requirement already satisfied: cffi>=2.0.0 in ./.keel/release-env/lib/python3.14/site-packages (from cryptography>=41->keel==0.2.0->keel==0.2.0) (2.1.1)
+Requirement already satisfied: pycparser in ./.keel/release-env/lib/python3.14/site-packages (from cffi>=2.0.0->cryptography>=41->keel==0.2.0->keel==0.2.0) (3.12)
+Processing /tmp/keel-deps/sortedcontainers-2.4.0-py2.py3-none-any.whl (from hypothesis>=6.120->keel==0.2.0->keel==0.2.0)
+Processing /tmp/keel-deps/iniconfig-2.3.1-py3-none-any.whl (from pytest>=8->keel==0.2.0->keel==0.2.0)
+Processing /tmp/keel-deps/packaging-26.4-py3-none-any.whl (from pytest>=8->keel==0.2.0->keel==0.2.0)
+Processing /tmp/keel-deps/pluggy-1.7.0-py3-none-any.whl (from pytest>=8->keel==0.2.0->keel==0.2.0)
+Processing /tmp/keel-deps/pygments-2.21.0-py3-none-any.whl (from pytest>=8->keel==0.2.0->keel==0.2.0)
+keel is already installed with the same version as the provided wheel. Use --force-reinstall to force an installation of the wheel.
+Installing collected packages: sortedcontainers, pygments, pluggy, packaging, iniconfig, hypothesis, coverage, pytest
+
+Successfully installed coverage-7.18.0 hypothesis-6.151.9 iniconfig-2.3.1 packaging-26.4 pluggy-1.7.0 pygments-2.21.0 pytest-9.2.0 sortedcontainers-2.4.0
+No broken requirements found.
+cffi==2.1.1
+coverage==7.18.0
+cryptography==51.0.1
+hypothesis==6.151.9
+iniconfig==2.3.1
+keel==0.2.0
+packaging==26.4
+pip==26.2.1
+pluggy==1.7.0
+pycparser==3.12
+Pygments==2.21.0
+pytest==9.2.0
+sortedcontainers==2.4.0
+Independent build from Git index archive
+7678853408cd50f05aaf3578fb106fa22ff4aaec3b4eae6b0f86a54f38432277  .keel/git-tree/dist/keel-0.2.0-py3-none-any.whl

@@ -1,16 +1,9 @@
 {
-  "desk": {
-    "slots": 4, "probe": "probe.py", "max_age": 10,
-    "devices": {
-      "paper-a": {"kind": "large", "floor": 6144},
-      "paper-b": {"kind": "small", "floor": 4096}
-    }
-  },
-  "lab": {
-    "ssh": "offline.invalid", "slots": 2, "probe": "probe.py", "max_age": 10,
-    "devices": {
-      "paper-c": {"kind": "large", "floor": 6144},
-      "paper-d": {"kind": "small", "floor": 4096}
-    }
+  "slots": 4,
+  "probe": "probe.py",
+  "max_age": 10,
+  "devices": {
+    "paper-a": {"kind": "large", "floor": 6144},
+    "paper-b": {"kind": "small", "floor": 4096}
   }
 }

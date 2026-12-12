@@ -1,24 +1,24 @@
 {
-  "protocol": "keel/v1", "id": "split", "inputs": "items.json",
+  "protocol": "keel/v2", "id": "split", "inputs": "items.json",
   "limits": {"input": 400, "output": 80, "seconds": 3600},
   "backoff": [5, 15],
   "stages": {
     "prepare": {
-      "plugin": "offline.py", "contract": "packet/v1", "nodes": ["desk"],
+      "plugin": "offline.py", "contract": "packet/v1",
       "timeout": 10, "workers": 4
     },
     "decide": {
-      "plugin": "offline.py", "contract": "decision/v3", "nodes": ["desk"],
+      "plugin": "offline.py", "contract": "decision/v3",
       "timeout": 10, "workers": 4, "cost": {"input": 100, "output": 20},
       "params": {"reader": "v3"}, "needs": {"prepare": "packet/v1"}
     },
     "replay": {
-      "plugin": "offline.py", "contract": "replay/v1", "nodes": ["lab"],
+      "plugin": "offline.py", "contract": "replay/v1",
       "timeout": 10, "workers": 2, "needs": {"decide": "decision/v3"},
       "roles": {"simulation": {"mib": 3072}}
     },
     "audit": {
-      "plugin": "offline.py", "contract": "audit/v1", "nodes": ["desk"],
+      "plugin": "offline.py", "contract": "audit/v1",
       "timeout": 10, "workers": 2,
       "needs": {"decide": "decision/v3", "replay": "replay/v1"}
     }

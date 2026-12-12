@@ -5,7 +5,7 @@ import pytest
 
 from keel.codec import decode, digest, encode, keygen
 from keel.views import inspect
-from tests.support import COST, Lab, node, read, response, stage, tree_signature, write
+from tests.support import COST, Lab, hardware, read, response, stage, tree_signature, write
 
 
 @pytest.mark.parametrize(
@@ -19,7 +19,7 @@ from tests.support import COST, Lab, node, read, response, stage, tree_signature
         "bad_edge",
         "bad_protocol",
         "unknown_field",
-        "unknown_node",
+        "stage_routing",
         "negative",
         "nan",
         "infinity",
@@ -28,8 +28,8 @@ from tests.support import COST, Lab, node, read, response, stage, tree_signature
         "repeated_key",
         "bad_plugin_signature",
         "bad_role",
-        "empty_nodes",
-        "duplicate_node",
+        "empty_devices",
+        "duplicate_devices",
         "non_int_cost",
     ],
 )
@@ -53,10 +53,10 @@ def test_reject_invalid_spec_before_any_queue_or_plugin_work(tmp_path, fault):
         cfg["stages"]["p"] = stage()
         decide["needs"] = {"p": "value/v2"}
     elif fault == "bad_protocol":
-        cfg["protocol"] = "keel/v2"
+        cfg["protocol"] = "keel/v1"
     elif fault == "unknown_field":
         cfg["allow_dirty"] = True
-    elif fault == "unknown_node":
+    elif fault == "stage_routing":
         decide["nodes"] = ["typo"]
     elif fault == "negative":
         cfg["limits"]["seconds"] = -42
@@ -72,10 +72,10 @@ def test_reject_invalid_spec_before_any_queue_or_plugin_work(tmp_path, fault):
         lab.plugin.write_text("def run(a,b,c): return a")
     elif fault == "bad_role":
         decide["roles"] = {"ddp": {"count": 0, "mib": 9}}
-    elif fault == "empty_nodes":
-        decide["nodes"] = []
-    elif fault == "duplicate_node":
-        decide["nodes"] = ["local", "local"]
+    elif fault == "empty_devices":
+        decide["roles"] = {"r": {"devices": [], "mib": 1}}
+    elif fault == "duplicate_devices":
+        decide["roles"] = {"r": {"devices": ["a", "a"], "mib": 1}}
     elif fault == "non_int_cost":
         decide["cost"]["input"] = 1.0
     else:
@@ -89,7 +89,7 @@ def test_reject_invalid_spec_before_any_queue_or_plugin_work(tmp_path, fault):
 
 @pytest.mark.parametrize("action", ["step", "run", "approve_other_sha", "approve_wrong_key", "sql_flag"])
 def test_pending_has_no_execution_path(tmp_path, action):
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     lab.submit(approved=False, stages={"test": stage(roles={"sample": {"mib": 1}})})
     other = tmp_path / "not-authority"
     keygen(other)
@@ -147,7 +147,7 @@ def test_activation_is_single_use_and_binds_the_actual_bytes(tmp_path):
 
 @pytest.mark.parametrize("change", ["input", "params", "plugin", "kernel", "nodes", "probe"])
 def test_last_pre_launch_binding_detects_drift(tmp_path, change, monkeypatch):
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     config = lab.submit()
     permit, _ = lab.engine._claim("run", None)
     if change == "kernel":
@@ -178,14 +178,12 @@ def test_last_pre_launch_binding_detects_drift(tmp_path, change, monkeypatch):
 
 
 def test_diamond_dag_later_replay_without_requery(tmp_path):
-    nodes = {"local": node(), "remote": node() | {"ssh": "unit.invalid"}}
-    lab = Lab(tmp_path, nodes=nodes)
+    lab = Lab(tmp_path, host=hardware())
     stages = {
         "audit": stage(needs={"decide": "answer/v3", "replay": "score/v1"}),
         "replay": stage(
             contract="score/v1",
             needs={"decide": "answer/v3"},
-            nodes=["remote"],
             roles={"ddp": {"mib": 100, "count": 3}},
         ),
         "decide": stage(contract="answer/v3", cost=COST, needs={"prepare": "value/v1"}),
@@ -211,7 +209,6 @@ def test_diamond_dag_later_replay_without_requery(tmp_path):
     for row in lab.tasks():
         ctx = decode(row["context"])
         if row["stage"] == "replay":
-            assert ctx["placement"]["node"] == "remote"
             assert len(set(ctx["placement"]["roles"]["ddp"])) == 3
         elif row["stage"] == "audit":
             assert len(ctx["parents"]) == 2
@@ -270,6 +267,6 @@ def test_audit_rejects_a_child_whose_grandparent_no_longer_has_a_closed_state(tm
     assert all("broken parent chain" in error for error in report["issues"])
 
 
-def test_invalid_node_interpreter_cannot_be_approved(tmp_path):
-    with pytest.raises(ValueError, match="interpreter"):
-        Lab(tmp_path, nodes={"local": {"slots": 1, "python": ""}})
+def test_alternate_interpreter_cannot_be_approved(tmp_path):
+    with pytest.raises(ValueError, match="expected fields"):
+        Lab(tmp_path, host={"slots": 1, "python": ""})

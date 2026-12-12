@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -64,13 +65,18 @@ def publish(path, raw):
 
 
 def keygen(path):
+    path = Path(path)
+    public_file = Path(str(path) + ".pub")
+    if public_file.exists() or public_file.is_symlink():
+        raise FileExistsError(f"public key already exists: {public_file}")
     key = Ed25519PrivateKey.generate()
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as stream:
         stream.write(key.private_bytes_raw())
         stream.flush()
         os.fsync(stream.fileno())
-    sync_dir(Path(path).parent)
-    return {"public": key.public_key().public_bytes_raw().hex()}
+    public = key.public_key().public_bytes_raw().hex()
+    publish(public_file, (public + "\n").encode())
+    return dict(public=public, public_file=str(public_file))
 
 
 def verify(public, message, signature):
@@ -83,7 +89,17 @@ def verify(public, message, signature):
 
 
 def sign(path, public, message):
-    key = Ed25519PrivateKey.from_private_bytes(Path(path).read_bytes())
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(
+            stat.S_ISREG(info.st_mode)
+            and info.st_uid == os.geteuid()
+            and info.st_nlink == 1
+            and not info.st_mode & 0o077,
+            "signing key must be a private, singly linked file owned by you (chmod 600)",
+        )
+        key = Ed25519PrivateKey.from_private_bytes(stream.read(33))
     signature = key.sign(encode(message).encode()).hex()
     verify(public, message, signature)
     return signature

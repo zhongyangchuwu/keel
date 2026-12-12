@@ -1,9 +1,12 @@
 """Only a per-attempt receipt or a signed reconciliation can close an issued permit."""
 
 import fcntl
+import re
 from pathlib import Path
 
 from .codec import decode, digest, encode, publish, require, sign, verify
+from .execution import recorded_trace
+from .history import history
 from .spec import LIMITS, TOKENS, fields, integer, units
 from .storage import Store, job_row, meta, plan_for
 
@@ -116,6 +119,7 @@ class Ledger(Store):
             return dict(job=job, control=control)
 
     def receipt(self, token):
+        require(re.fullmatch("[a-f0-9]{32}", token), "invalid receipt identity")
         path = self.home / "receipts" / token
         require(not path.is_symlink(), "invalid receipt link")
         wrapper = decode(path.read_bytes())
@@ -124,6 +128,7 @@ class Ledger(Store):
         return wrapper["object"]
 
     def object(self, sha):
+        require(re.fullmatch("[a-f0-9]{64}", sha), "invalid artifact identity")
         path = self.home / "objects" / sha
         require(not path.is_symlink() and path.is_file(), "missing artifact")
         raw = path.read_bytes()
@@ -166,67 +171,71 @@ class Ledger(Store):
             result[name] = cache[name, item]
         return result
 
-    def close(self, ctx, response):
+    def close(self, ctx, response, trace=None):
         obj = {"context": ctx, "response": response}
+        if trace:
+            obj["execution"] = trace
         path = self.home / "receipts" / ctx["token"]
         publish(path, encode({"sha": digest(obj), "object": obj}).encode())
         return self._settle(ctx)
 
-    def _settle(self, ctx, resolution=None):
+    def _settle(self, ctx):
+        """Replay a complete receipt, or quarantine precisely this attempt."""
         token = ctx["token"]
-        job = ctx["job"]
-        reason = sha = None
+        reason = sha = receipt = None
+        trace = recorded_trace(self.home, token)
         try:
-            if resolution:
-                obj = resolution["object"]
-            else:
-                obj = self.receipt(token)
+            obj = self.receipt(token)
+            receipt = digest(obj)
             require(encode(obj["context"]) == encode(ctx), "stale receipt")
             response = obj["response"]
             state = outcome(ctx, response)
-            sha = digest(obj)
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            if resolution:
-                raise
-            state, reason, sha = "uncertain", str(error), None
+        except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+            state, reason = "uncertain", str(error)
+            response = None
         else:
-            # A valid invoice remains recoverable if the content store is temporarily full.
+            # Keep the receipt recoverable on ENOSPC or SQLITE_BUSY. No plugin retry.
+            sha = receipt
             publish(self.home / "objects" / sha, encode(obj).encode())
         with self.transaction() as db:
             task = db.execute("SELECT * FROM tasks WHERE token=?", (token,)).fetchone()
-            expected = "uncertain" if resolution else "running"
             require(
-                task and task["launched"] and task["state"] == expected and task["context"] == encode(ctx),
+                task and task["launched"] and task["state"] == "running" and task["context"] == encode(ctx),
                 "stale attempt",
             )
-            if resolution:
-                verify(meta(db)["public"], ["resolve", obj, resolution["proof"]], resolution["signature"])
-                if task["sha"]:
-                    require(task["sha"] == sha, "cannot contradict a completed provider receipt")
-            amounts = ctx["cost"]
-            if state == "overrun":
-                if resolution:
-                    state = "done"
-                else:
-                    state, reason = "uncertain", "usage exceeds reservation"
-                    amounts = {k: max(response["usage"][k], amounts.get(k, 0)) for k in TOKENS}
-            if state == "done":
-                amounts = response["usage"]
-            if state == "rejected":
-                delays = ctx["backoff"]
-                amounts = {}
-                if ctx["attempt"] <= len(delays):
-                    until = self.clock() + delays[ctx["attempt"] - 1]
-                    db.execute("UPDATE jobs SET cooldown=max(cooldown,?) WHERE id=?", (until, job))
-                    state, reason = "ready", "unadmitted 429"
-                else:
-                    state, reason = "failed", "429 retries exhausted"
-            db.execute(
-                "UPDATE tasks SET state=?,sha=?,reason=?,used_in=?,used_out=? WHERE token=?",
-                (state, sha, reason, *units(amounts), token),
-            )
-            self.event(db, job, state, token=token, sha=sha, reason=reason, resolution=resolution)
+            state, reason = self._account(db, ctx, response, state, sha, reason)
+            detail = dict(token=token, sha=sha, reason=reason, receipt=receipt, execution=trace)
+            if state == "uncertain":
+                # A missing invoice pointer must not turn an overrun into a retryable hold.
+                held = db.execute("SELECT * FROM tasks WHERE token=?", (token,)).fetchone()
+                detail["quarantine"] = digest(dict(held))
+            self.event(db, ctx["job"], state, **detail)
         return state
+
+    def _account(self, db, ctx, response, state, sha, reason=None):
+        amounts = ctx["cost"]
+        if state == "overrun":
+            state, reason = "uncertain", "usage exceeds reservation"
+            amounts = {k: max(response["usage"][k], amounts.get(k, 0)) for k in TOKENS}
+        elif state in ("done", "aborted"):
+            amounts = response["usage"]
+            if state == "aborted":
+                reason = "signed final bill"
+        elif state == "rejected":
+            delays = ctx["backoff"]
+            amounts = {}
+            if ctx["attempt"] <= len(delays):
+                now = max(self.clock(), job_row(db, ctx["job"])["last_seen"])
+                until = now + delays[ctx["attempt"] - 1]
+                db.execute("UPDATE jobs SET cooldown=max(cooldown,?) WHERE id=?", (until, ctx["job"]))
+                state, reason = "ready", "unadmitted 429"
+            else:
+                state, reason = "failed", "429 retries exhausted"
+        db.execute(
+            "UPDATE tasks SET state=?,sha=?,reason=?,used_in=?,used_out=? WHERE token=?",
+            (state, sha, reason, *units(amounts), ctx["token"]),
+        )
+        return state, reason
 
     def _release(self, db, ctx, reason):
         reset = db.execute(
@@ -247,6 +256,7 @@ class Ledger(Store):
         for row in rows:
             ctx = decode(row[0])
             token = ctx["token"]
+            require(re.fullmatch("[a-f0-9]{32}", token), "invalid lock identity")
             with (self.home / "locks" / token).open("a") as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -265,24 +275,92 @@ class Ledger(Store):
                 result[token] = self._settle(ctx)
         return dict(job=job, recovered=result)
 
-    def resolve(self, job, key, evidence):
+    def _checked_history(self, db, row):
+        issues = []
+        events = history(self, db, row, issues, None)
+        require(not issues, "damaged history, audit and restore the ledger before continuing")
+        return events
+
+    def check_retry(self, db, task, key):
+        """A released, unactivated claim may have cleared the token. Check the prior logical attempt."""
+        events = self._checked_history(db, job_row(db, task["job"]))
+        for event in reversed(events):
+            if event["event"] != "ready":
+                continue
+            obj = self.object(event["detail"]["sha"])
+            ctx = obj["context"]
+            if ctx["key"] == key and ctx["attempt"] == task["attempt"]:
+                disposition(ctx, obj["response"], "requeue")
+                return
+        raise ValueError("retry lacks confirmed non-admission")
+
+    def resolve(self, job, key, evidence, action):
+        """Bind the reviewed outcome and the preceding event chain in one write transaction."""
         evidence = decode(Path(evidence).read_bytes())
         fields(evidence, ["token", "proof", "response"])
-        require(isinstance(evidence["proof"], str) and evidence["proof"].strip(), "missing evidence")
-        with self.transaction(read=True) as db:
-            row = db.execute(
-                "SELECT context,sha FROM tasks WHERE token=? AND job=? AND state='uncertain'",
-                (evidence["token"], job),
+        proof, token, response = evidence["proof"], evidence["token"], evidence["response"]
+        require(isinstance(proof, str) and proof.strip(), "missing evidence")
+        with self.transaction() as db:
+            task = db.execute(
+                "SELECT * FROM tasks WHERE token=? AND job=? AND state='uncertain' AND launched=1",
+                (token, job),
             ).fetchone()
-            require(row, "no such uncertain attempt")
-            ctx = decode(row[0])
-            obj = dict(context=ctx, response=evidence["response"])
-            if row["sha"]:
-                require(row["sha"] == digest(obj), "cannot contradict a completed provider receipt")
-            proof = evidence["proof"]
-            signature = sign(key, meta(db)["public"], ["resolve", obj, proof])
-        state = self._settle(ctx, dict(object=obj, proof=proof, signature=signature))
-        return dict(job=job, state=state, token=ctx["token"])
+            require(task, "no such uncertain attempt")
+            ctx = decode(task["context"])
+            require(ctx["job"] == job and ctx["token"] == token, "stale evidence")
+            row = job_row(db, job)
+            events = self._checked_history(db, row)
+            issued = [
+                e["detail"] for e in events if e["event"] == "running" and e["detail"]["token"] == token
+            ]
+            require(
+                len(issued) == 1 and encode(issued[0] | {"job": job}) == task["context"], "changed attempt"
+            )
+            obj = dict(context=ctx, response=response)
+            if task["sha"]:
+                # Overrun: the provider invoice may also include execution diagnostics.
+                obj = self.object(task["sha"])
+                require(
+                    encode(obj["context"]) == encode(ctx) and encode(obj["response"]) == encode(response),
+                    "cannot contradict a completed provider receipt",
+                )
+            state = disposition(ctx, response, action)
+            sha = digest(obj)
+            state, reason = self._account(db, ctx, response, state, sha)
+            record = dict(
+                object=obj,
+                proof=proof,
+                action=action,
+                state=state,
+                at=float(self.clock()),
+                previous=row["head"],
+            )
+            record["signature"] = sign(key, meta(db)["public"], ["resolve", record])
+            seal = digest(record)
+            publish(self.home / "objects" / sha, encode(obj).encode())
+            publish(self.home / "objects" / seal, encode(record).encode())
+            head = self.event(
+                db, job, state, at=record["at"], token=token, sha=sha, reason=reason, resolution=record
+            )
+            db.execute("INSERT INTO resolutions VALUES(?,?,?,?)", (token, job, seal, head))
+        return dict(job=job, token=token, action=action, state=state, sha=sha, seal=seal, head=head)
+
+
+def disposition(ctx, response, action):
+    if action == "aborted":
+        fields(response, ["key", "status", "usage"])
+        require(response["status"] == "aborted" and response["key"] == ctx["key"], "invalid final bill")
+        fields(response["usage"], TOKENS)
+        for amount in response["usage"].values():
+            integer(amount)
+        return "aborted"
+    result = outcome(ctx, response)
+    if action == "requeue":
+        require(result == "rejected", "requeue requires confirmed non-admission")
+        require(ctx["attempt"] <= len(ctx["backoff"]), "no approved retries remaining")
+        return result
+    require(action == "succeeded" and result in ("done", "overrun"), "expected a success receipt")
+    return "done"
 
 
 def check_lineage(task, parents):

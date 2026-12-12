@@ -1,0 +1,62 @@
+GPU before pid=728490 rows=11 self_mib=0
+$ keel keygen
+public  8a3139630fdaa29f9d39f6e5d336a6eae40715a722fe411f124965be418d1037
+public_file  $WORK/owner.pub
+$ keel init machine.json
+public  8a3139630fdaa29f9d39f6e5d336a6eae40715a722fe411f124965be418d1037
+queue  91c876d8f7b14956b9f38571f26b96fd
+$ keel submit job.json --json
+pending sha 15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+$ keel approve demo --sha 15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+job  demo
+state  approved
+sha  15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+signed  local
+$ keel control demo --seconds 100 --sha 15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+job  demo
+drain  off
+input 12  output 6  seconds 100
+  local  workers=1
+$ keel run demo
+KEEL  run  1 jobs   1 alerts   idle
+! local/one uncertain transport failure worker exited (status 1)
+demo  uncertain  0/1
+15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+  token  265144ac06b148b88e084b5cd38dd365
+  key    13a16095b2e7810733f8b64e345c8401cde495f756da52633a4b1a018cd9075f
+  keel resolve demo EVIDENCE --as ACTION
+  ACTION = succeeded, requeue, aborted
+input 0+6/12  output 0+3/6  wall 0.2/100s
+  local  signed  workers=1  {"uncertain":1}
+$ keel watch demo
+KEEL  watch  1 jobs   1 alerts
+! local/one uncertain transport failure worker exited (status 1)
+demo  uncertain  0/1
+15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+  token  265144ac06b148b88e084b5cd38dd365
+  key    13a16095b2e7810733f8b64e345c8401cde495f756da52633a4b1a018cd9075f
+  keel resolve demo EVIDENCE --as ACTION
+  ACTION = succeeded, requeue, aborted
+input 0+6/12  output 0+3/6  wall 0.3/100s
+  local  signed  workers=1  {"uncertain":1}
+$ keel watch demo --json
+open token 265144ac06b148b88e084b5cd38dd365 reserved {'input': 6, 'output': 3}
+$ keel recover demo
+job  demo
+recovered  0
+$ keel run demo --json
+repeat run kept the same uncertainty and one invoice
+evidence.json {"token": "265144ac06b148b88e084b5cd38dd365", "proof": "verified offline invoice", "response": {"key": "13a16095b2e7810733f8b64e345c8401cde495f756da52633a4b1a018cd9075f", "contract": "reply/v1", "data": {"answer": "offline"}, "status": "ok", "usage": {"input": 4, "output": 2}}}
+$ keel resolve demo evidence.json --as succeeded --json
+{"command":"resolve","data":{"action":"succeeded","head":"7819118155b3174ff1a0b0d6a14e7373c111a27f3458a21103265aa90c730bf0","job":"demo","seal":"b80f5e79267eb3a666f075639cf2d720fae6c19f6414e7555105a4a79c873cd0","sha":"72a3b1f99f9b458ebe6a3ddb35ffd0f538851a25ac8cc6634a7d23a5ac429861","state":"done","token":"265144ac06b148b88e084b5cd38dd365"},"ok":true,"protocol":"keel/v2"}
+$ keel watch demo
+KEEL  watch  1 jobs   0 alerts
+demo  done  1/1
+15175fc5b966357c273a27b2d885e43c0722d881c7dbef3c8f246adffccc1e63
+input 4+0/12  output 2+0/6  wall 1.0/100s
+  local  signed  workers=1  {"done":1}
+$ keel audit demo --anchor 7819118155b3174ff1a0b0d6a14e7373c111a27f3458a21103265aa90c730bf0 --json
+audit issues [] invoices 1 spent {'input': 4, 'output': 2}
+..
+2 passed in 1.98s
+GPU after pid=728490 rows=11 self_mib=0

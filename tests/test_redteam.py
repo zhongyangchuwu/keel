@@ -5,13 +5,15 @@ import json
 import sqlite3
 import subprocess
 import sys
+import time
 import tomllib
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from keel.cli import main
-from keel.resources import process
+from keel.execution import process
 from keel.views import inspect
 from tests.os_support import new_session
 from tests.support import COST, Lab, rejection, response, stage, write
@@ -66,7 +68,7 @@ def test_sqlite_busy_is_actionable_and_atomic(tmp_path, capsys):
     ) as writer:
         try:
             assert writer.stdout.readline().strip() == "locked"
-            with sqlite3.connect(lab.engine.path, timeout=0) as other:
+            with closing(sqlite3.connect(lab.engine.path, timeout=0)) as other:
                 with pytest.raises(sqlite3.OperationalError) as info:
                     other.execute("BEGIN IMMEDIATE")
                 assert info.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
@@ -139,7 +141,7 @@ def test_audit_detects_missing_or_edited_resolution(tmp_path, change):
     lab.fake.mode = "timeout"
     assert lab.engine.step("run") == "uncertain"
     ctx = lab.view()["open"][0]
-    lab.engine.resolve("run", lab.key, lab.evidence(ctx, response(ctx)))
+    lab.engine.resolve("run", lab.key, lab.evidence(ctx, response(ctx)), "succeeded")
     assert not inspect(lab.engine, "run", deep=True)["issues"]
     statements = {
         "delete": "DELETE FROM events WHERE event='done'",
@@ -147,6 +149,10 @@ def test_audit_detects_missing_or_edited_resolution(tmp_path, change):
         "retime": "UPDATE events SET at=at-1 WHERE event='done'",
     }
     with lab.engine.transaction() as db:
+        with pytest.raises(sqlite3.IntegrityError, match="immutable event"):
+            db.execute(statements[change])
+        # Also simulate offline modification by a database owner able to remove constraints.
+        db.execute("DROP TRIGGER keep_event" if change == "delete" else "DROP TRIGGER no_edit")
         assert db.execute(statements[change]).rowcount == 1
     assert inspect(lab.engine, "run", deep=True)["issues"], change
 
@@ -156,6 +162,7 @@ def test_audit_detects_missing_or_edited_resolution(tmp_path, change):
 )
 def test_signed_resolution_has_explicit_dispositions(tmp_path, capsys, action, expected):
     lab = Lab(tmp_path)
+    lab.clock.now = time.time()
     lab.submit(count=1)
     permit, _ = lab.engine._claim("run", None)
     lab.engine._activate(permit)
@@ -197,7 +204,7 @@ def test_private_key_discovery_and_public_file(tmp_path, capsys, monkeypatch):
     assert public.read_text().strip() == data["public"]
     assert key.stat().st_mode & 0o777 == 0o600
     monkeypatch.setenv("KEEL_PUBLIC_KEY_FILE", str(public))
-    nodes = write(tmp_path / "nodes.json", {"desk": {"slots": 1}})
+    nodes = write(tmp_path / "machine.json", {"slots": 1})
     assert main(["init", str(nodes), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["data"]["public"] == data["public"]
 
@@ -267,48 +274,23 @@ def test_signed_smi_probe_is_accepted_without_importing_vendor_modules(tmp_path)
         "proc_root": "/proc",
     }
     node = dict(slots=1, max_age=10, devices={"GPU-first": dict(kind="test", floor=1)}, probe=hardware)
-    lab = Lab(tmp_path, nodes={"local": node})
+    lab = Lab(tmp_path, host=node)
     lab.submit(stages={"s": stage(roles={"x": {"mib": 5}})}, count=1)
     assert lab.view()["state"] == "approved"
 
 
 def test_accept_real_inventory_not_only_free_counter(tmp_path):
-    from tests.support import node
+    from tests.support import hardware
 
-    lab = Lab(tmp_path, nodes={"local": node()})
+    host = hardware()
+    host["devices"] = {"GPU-" + device: traits for device, traits in host["devices"].items()}
+    lab = Lab(tmp_path, host=host)
+    lab.fake.samples = {"GPU-" + device: sample for device, sample in lab.fake.samples.items()}
     lab.submit(stages={"s": stage(roles={"x": {"mib": 5}})}, count=1)
     for index, (device, sample) in enumerate(lab.fake.samples.items()):
-        sample.update(index=index, uuid="GPU-" + device, total=65536, used=100)
+        sample.update(index=index, uuid=device, total=65536, used=100)
         sample["pids"].append(dict(pid=789, start="boot/4", name="unknown", mib=0))
     assert lab.engine.step("run") == "done"
-
-
-@pytest.mark.parametrize("rc,expected", [(7, "failed"), (255, "uncertain")])
-def test_ssh_return_status_survives_the_transport_boundary(tmp_path, monkeypatch, rc, expected):
-    # No network. An isolated executable replaces the client, recording its own arguments.
-    out = tmp_path / "options.json"
-    ssh = tmp_path / "ssh"
-    ssh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, sys\n"
-        "sys.stdin.buffer.readline()\n"
-        f"with open({str(out)!r}, 'w') as log: json.dump(sys.argv, log)\n"
-        f"sys.exit({rc})\n"
-    )
-    ssh.chmod(0o700)
-    monkeypatch.setenv("PATH", str(tmp_path))
-    lab = Lab(tmp_path, fake=process, nodes={"local": {"slots": 1, "ssh": "unit.invalid"}})
-    lab.submit(count=1)
-    assert lab.engine.step("run") == expected
-    record = lab.tasks()[0]
-    assert str(rc) in record["reason"], record["reason"]
-    assert lab.engine.step("run") is None
-    if rc == 255:
-        assert lab.view()["reserved"] == COST
-    else:
-        assert lab.view()["spent"] == COST
-    argv = json.loads(out.read_text())
-    assert "-oBatchMode=yes" in argv and "-oStrictHostKeyChecking=yes" in argv
 
 
 def test_human_ledger_surfaces_reconciliation_identity(tmp_path, capsys):
@@ -323,33 +305,10 @@ def test_human_ledger_surfaces_reconciliation_identity(tmp_path, capsys):
     assert "resolve" in screen
 
 
-def test_signed_ssh_configuration_and_deadlines(tmp_path):
-    config = tmp_path / "private option file"
-    config.write_text("Host unit.invalid\n  BatchMode yes\n")
-    node = dict(
-        slots=1,
-        ssh="unit.invalid",
-        ssh_config=str(config),
-        connect_timeout=4,
-        server_alive_interval=2,
-        grace=0.25,
-    )
-    lab = Lab(tmp_path, nodes={"local": node})
-    lab.submit(count=1)
-    permit, _ = lab.engine._claim("run", None)
-    try:
-        config.write_text("Host unit.invalid\n  BatchMode no\n")
-        with pytest.raises(ValueError, match="drift"):
-            lab.engine._execute(permit)
-        assert not lab.fake.calls
-    finally:
-        permit.lock.close()
-
-
 def test_declared_environment_bound_at_activation_not_logged(tmp_path, monkeypatch):
     value = "private-test-only-execution-value"
     monkeypatch.setenv("TEST_OPTION", value)
-    lab = Lab(tmp_path, nodes={"local": {"slots": 1, "environment": ["TEST_OPTION"]}})
+    lab = Lab(tmp_path, host={"slots": 1, "environment": ["TEST_OPTION"]})
     lab.submit(count=1)
     permit, _ = lab.engine._claim("run", None)
     monkeypatch.setenv("TEST_OPTION", "different")
@@ -358,25 +317,6 @@ def test_declared_environment_bound_at_activation_not_logged(tmp_path, monkeypat
     assert not lab.fake.calls
     assert value not in json.dumps(inspect(lab.engine, "run", deep=True))
     assert value.encode() not in lab.engine.path.read_bytes()
-
-
-def test_ssh_exit_255_does_not_get_reclassified_by_stderr(tmp_path, monkeypatch):
-    ssh = tmp_path / "ssh"
-    ssh.write_text(
-        f"#!{sys.executable}\n"
-        "import json, sys\n"
-        "sys.stdin.buffer.readline()\n"
-        "print('remote status=429 and not charged', file=sys.stderr)\n"
-        "print(json.dumps({'status': 429, 'admitted': False, 'proof': 'text'}))\n"
-        "sys.exit(255)\n"
-    )
-    ssh.chmod(0o700)
-    monkeypatch.setenv("PATH", str(tmp_path))
-    lab = Lab(tmp_path, fake=process, nodes={"local": {"slots": 1, "ssh": "unit.invalid"}})
-    lab.submit(count=1)
-    assert lab.engine.step("run") == "uncertain"
-    assert lab.view()["reserved"] == COST and not lab.view()["cooldown"]
-    assert lab.engine.step("run") is None
 
 
 def test_cross_process_truncated_cas_remains_terminal(tmp_path):

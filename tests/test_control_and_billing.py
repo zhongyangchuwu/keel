@@ -222,14 +222,14 @@ def test_resolution_requires_key_token_and_matching_receipt(tmp_path, mode):
     keygen(badkey)
     proof = lab.evidence(ctx, response(ctx))
     with pytest.raises(ValueError):
-        lab.engine.resolve("run", badkey, proof)
+        lab.engine.resolve("run", badkey, proof, "succeeded")
     for bad in [dict(key="unknown"), dict(contract="other/v1"), dict(usage={"input": -2, "output": 0})]:
         with pytest.raises(ValueError):
-            lab.engine.resolve("run", lab.key, lab.evidence(ctx, response(ctx, **bad)))
+            lab.engine.resolve("run", lab.key, lab.evidence(ctx, response(ctx, **bad)), "succeeded")
     proof = lab.evidence(ctx, response(ctx))
-    lab.engine.resolve("run", lab.key, proof)
+    lab.engine.resolve("run", lab.key, proof, "succeeded")
     with pytest.raises(ValueError):
-        lab.engine.resolve("run", lab.key, proof)
+        lab.engine.resolve("run", lab.key, proof, "succeeded")
     assert lab.restart().step("run") is None
     assert list(lab.fake.charges.values()) == [1]
     assert lab.view()["spent"] == ACTUAL
@@ -249,9 +249,9 @@ def test_unconfirmed_absence_is_not_a_retry(tmp_path):
     empty = lab.evidence(ctx, rejection(ctx))
     empty.write_text(json.dumps({"token": ctx["token"], "proof": "", "response": rejection(ctx)}))
     with pytest.raises(ValueError):
-        lab.engine.resolve("run", lab.key, empty)
+        lab.engine.resolve("run", lab.key, empty, "requeue")
     assert lab.engine.step("run") is None
-    lab.engine.resolve("run", lab.key, lab.evidence(ctx, rejection(ctx)))
+    lab.engine.resolve("run", lab.key, lab.evidence(ctx, rejection(ctx)), "requeue")
     lab.clock.now += 3
     assert lab.engine.step("run") == "done"
     assert len(lab.fake.charges) == 1
@@ -371,9 +371,9 @@ def test_unexpected_invoice_freezes_dispatch_until_the_same_receipt_is_reconcile
     receipt = lab.engine.receipt(ctx["token"])["response"]
     for false_reply in (rejection(ctx), response(ctx), receipt | {"data": {"changed": True}}):
         with pytest.raises(ValueError, match="cannot contradict"):
-            lab.engine.resolve("run", lab.key, lab.evidence(ctx, false_reply))
+            lab.engine.resolve("run", lab.key, lab.evidence(ctx, false_reply), "succeeded")
     assert lab.view()["state"] == "uncertain"
-    lab.engine.resolve("run", lab.key, lab.evidence(ctx, receipt))
+    lab.engine.resolve("run", lab.key, lab.evidence(ctx, receipt), "succeeded")
     assert lab.view()["spent"] == actual
     assert lab.restart().step("run") == "done"
     assert list(lab.fake.charges.values()) == [1, 1]
@@ -389,7 +389,7 @@ def test_audit_covers_both_original_provider_receipts_and_signed_reconciliation(
     token = lab.tasks()[0]["token"]
     if mode == "timeout":
         ctx = lab.view()["open"][0]
-        lab.engine.resolve("run", lab.key, lab.evidence(ctx, response(ctx)))
+        lab.engine.resolve("run", lab.key, lab.evidence(ctx, response(ctx)), "succeeded")
     assert not inspect(lab.engine, "run", deep=True)["issues"]
     if mode != "timeout":
         (lab.home / "receipts" / token).write_bytes(b'{"sha":')
@@ -397,6 +397,7 @@ def test_audit_covers_both_original_provider_receipts_and_signed_reconciliation(
         with lab.engine.transaction() as db:
             details = decode(db.execute("SELECT detail FROM events WHERE event='done'").fetchone()[0])
             details["resolution"]["proof"] = "forged"
+            db.execute("DROP TRIGGER no_edit")  # simulate damage outside the normal append-only writer
             db.execute("UPDATE events SET detail=? WHERE event='done'", (json.dumps(details),))
     issues = inspect(lab.engine, "run", deep=True)["issues"]
     assert any(token in text for text in issues)

@@ -1,0 +1,51 @@
+GPU before pid=740361 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/release-env/lib/python3.14/site-packages/keel/__init__.py
+...............................................................................................................................................................................................................live GPU indices=[0, 1, 2, 3, 4, 5, 6, 7] compute_rows=11 identities=11 self_mib=0
+gpu 0 total/used/free 81920 45446 35708 MiB processes 1
+gpu 1 total/used/free 81920 45124 36031 MiB processes 1
+gpu 2 total/used/free 81920 45173 35981 MiB processes 1
+gpu 3 total/used/free 81920 45135 36019 MiB processes 1
+gpu 4 total/used/free 81920 63509 17645 MiB processes 1
+gpu 5 total/used/free 81920 57729 23425 MiB processes 1
+gpu 6 total/used/free 81920 81103 51 MiB processes 3
+gpu 7 total/used/free 81920 75498 5657 MiB processes 2
+..signed live probe: 8 cards recorded, activations=0
+.tree timeout: {'cause': 'timeout', 'exit': -15, 'pgid': 741127, 'sid': 741127, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree cancel: {'cause': 'disconnect', 'exit': -15, 'pgid': 741172, 'sid': 741172, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree interrupt: {'cause': 'disconnect', 'exit': -15, 'pgid': 741197, 'sid': 741197, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree cli_cancel: {'cause': 'disconnect', 'exit': -15, 'pgid': 741211, 'sid': 741211, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree parent_killed: {'cause': 'disconnect', 'exit': -15, 'pgid': 741223, 'sid': 741223, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree worker_killed: {'cause': 'exited', 'exit': -9, 'pgid': 741238, 'sid': 741238, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree drain: {'cause': 'exited', 'exit': 0, 'pgid': 741249, 'sid': 741249, 'signals': []}, released, no surviving processes, one bill
+.tree early: {'cause': 'exited', 'exit': 0, 'pgid': 741278, 'sid': 741278, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.partial startup: {'cause': 'disconnect', 'exit': -15, 'pgid': 741312, 'sid': 741312, 'signals': ['SIGTERM']}, no automatic reissue
+.........concurrent resolve: one signed success, one refused, original receipt preserved
+......SQLITE_BUSY after activation: replayed durable invoice once, one provider call
+..................................................................DispatchMachine rules=2200 sigkill=0 cuts={}
+.ResourceMachine rules=1200 sigkill=0 cuts={}
+.StackMachine rules=1200 sigkill=0 cuts={}
+.ContractMachine rules=1200 sigkill=0 cuts={}
+.CrashMachine rules=1000 sigkill=691 cuts={'closing': 57, 'rejected': 60, 'committed': 44, 'linked': 50, 'receipt': 44, 'activated': 51, 'arming': 41, 'object': 44, 'transaction': 42, 'billed': 49, 'temporary': 57, 'publishing': 42, 'partial': 58, 'reserved': 52}
+...................................................
+354 passed in 242.66s (0:04:02)
+GPU after pid=740361 rows=11 self_mib=0
+Name                                                                Stmts   Miss Branch BrPart  Cover   Missing
+---------------------------------------------------------------------------------------------------------------
+.keel/release-env/lib/python3.14/site-packages/keel/__init__.py         2      0      0      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/__main__.py         2      0      0      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/cli.py            194      0     78      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/codec.py           72      0      6      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/engine.py         236      0     76      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/execution.py       66      0     20      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/history.py         57      0     20      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/ledger.py         269      0     68      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/resources.py       97      0     42      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/runner.py          15      0      2      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/smi.py            150      0     70      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/spec.py           145      0     36      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/storage.py        126      0     28      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/supervisor.py     104      0     32      0   100%
+.keel/release-env/lib/python3.14/site-packages/keel/views.py           88      0     36      0   100%
+---------------------------------------------------------------------------------------------------------------
+TOTAL                                                                1623      0    514      0   100%
+{'covered_lines': 1623, 'num_statements': 1623, 'percent_covered': 100.0, 'percent_covered_display': '100', 'missing_lines': 0, 'excluded_lines': 0, 'percent_statements_covered': 100.0, 'percent_statements_covered_display': '100', 'num_branches': 514, 'num_partial_branches': 0, 'covered_branches': 514, 'missing_branches': 0, 'percent_branches_covered': 100.0, 'percent_branches_covered_display': '100'}

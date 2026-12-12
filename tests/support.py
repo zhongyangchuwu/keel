@@ -29,7 +29,7 @@ def read(path):
     return json.loads(path.read_bytes())
 
 
-def node(slots=4):
+def hardware(slots=4):
     return {
         "slots": slots,
         "probe": "probe.py",
@@ -42,7 +42,7 @@ def node(slots=4):
 
 
 def stage(**changes):
-    return dict(plugin="plugin.py", nodes=["local"], contract="value/v1", workers=4, timeout=10) | changes
+    return dict(plugin="plugin.py", contract="value/v1", workers=4, timeout=10) | changes
 
 
 def response(ctx, **changes):
@@ -82,7 +82,7 @@ class Fake:
         self.mode = "ok"
         self.sensor_error = False
 
-    def __call__(self, node_config, code, request, devices, timeout, lock=None):
+    def __call__(self, host, code, request, devices, timeout, lock=None):
         with self.lock:
             if request["kind"] == "probe":
                 self.probes += 1
@@ -106,7 +106,7 @@ class Fake:
 
 
 class Lab:
-    def __init__(self, root, *, nodes=None, fake=None):
+    def __init__(self, root, *, host=None, fake=None):
         self.root = Path(root)
         self.root.mkdir(exist_ok=True)
         self.key = self.root / "owner"
@@ -114,7 +114,7 @@ class Lab:
         self.plugin = self.root / "plugin.py"
         self.plugin.write_text(PLUGIN)
         (self.root / "probe.py").write_text("def run(request):\n    return {}\n")
-        self.topology = write(self.root / "nodes.json", nodes or {"local": {"slots": 4}})
+        self.topology = write(self.root / "machine.json", host or {"slots": 4})
         self.clock = Clock()
         self.fake = fake or Fake()
         self.engine = self.restart()
@@ -132,7 +132,7 @@ class Lab:
         cfg = (
             dict(
                 id=job,
-                protocol="keel/v1",
+                protocol="keel/v2",
                 inputs=inputs.name,
                 limits=dict(input=10000, output=5000, seconds=1000),
                 backoff=[3, 7],

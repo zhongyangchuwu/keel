@@ -2,7 +2,6 @@
 
 import json
 import signal
-import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -22,6 +21,7 @@ from hypothesis.stateful import (
 from keel.codec import decode, digest, keygen
 from keel.engine import Engine
 from tests.crash_worker import CUTS
+from tests.os_support import run_isolated
 from keel.storage import active
 from keel.views import inspect
 from tests.support import (
@@ -30,7 +30,7 @@ from tests.support import (
     GIB,
     PAIR,
     Lab,
-    node,
+    hardware,
     read,
     response,
     stage,
@@ -141,7 +141,7 @@ class DispatchMachine(Counted):
         for item, ctx in list(self.unknown.items()):
             if self.lab.fake.charges[ctx["key"]]:
                 evidence = self.lab.evidence(ctx, response(ctx))
-                self.lab.engine.resolve("run", self.lab.key, evidence)
+                self.lab.engine.resolve("run", self.lab.key, evidence, "succeeded")
                 self.done.add(item)
                 del self.unknown[item]
                 return
@@ -196,7 +196,7 @@ class ResourceMachine(Counted):
 
     def __init__(self):
         super().__init__()
-        self.lab = Lab(self.root, nodes={"local": node(2)})
+        self.lab = Lab(self.root, host=hardware(2))
         self.live = {}
         self.closed = Counter()
         self.lows = {}
@@ -257,7 +257,7 @@ class ResourceMachine(Counted):
         permit = self.live.pop(job)
         with permit.lock:
             result = self.lab.fake(
-                permit.node, permit.code, permit.request, permit.request["devices"], permit.timeout
+                permit.host, permit.code, permit.request, permit.request["devices"], permit.timeout
             )
             assert self.lab.engine.close(permit.context, result) == "done"
         self.closed[job] += 1
@@ -296,7 +296,7 @@ class StackMachine(Counted):
 
     def __init__(self):
         super().__init__()
-        self.lab = Lab(self.root, nodes={"local": node(4)})
+        self.lab = Lab(self.root, host=hardware(4))
         stages = {
             name: stage(
                 cost=COST,
@@ -350,7 +350,7 @@ class StackMachine(Counted):
     def activate(self):
         allowed = self.free >= 6 + self.used()
         permit = self.tickets.pop()
-        assert self.lab.engine._activate(permit) == allowed
+        assert bool(self.lab.engine._activate(permit)) == allowed
         if allowed:
             self.inflight.append(permit)
         else:
@@ -363,7 +363,7 @@ class StackMachine(Counted):
         self.lab.fake.mode = "timeout" if timeout else "ok"
         with permit.lock:
             try:
-                reply = self.lab.fake(permit.node, permit.code, permit.request, ["a"], permit.timeout)
+                reply = self.lab.fake(permit.host, permit.code, permit.request, ["a"], permit.timeout)
             except TimeoutError:
                 reply = {"failure": "TimeoutError"}
             state = self.lab.engine.close(permit.context, reply)
@@ -379,7 +379,7 @@ class StackMachine(Counted):
     def reconcile(self):
         permit = self.unknown.pop()
         proof = self.lab.evidence(permit.context, response(permit.request))
-        self.lab.engine.resolve("run", self.lab.key, proof)
+        self.lab.engine.resolve("run", self.lab.key, proof, "succeeded")
         self.done[permit.context["stage"]] += 1
 
     @rule()
@@ -413,18 +413,7 @@ class ContractMachine(Counted):
 
     def __init__(self):
         super().__init__()
-        (self.root / "remote.py").write_text("def run(request): return {}  # remote\n")
-        self.lab = Lab(
-            self.root,
-            nodes={
-                "local": node(),
-                "remote": node()
-                | {
-                    "ssh": "lab.invalid",
-                    "probe": "remote.py",
-                },
-            },
-        )
+        self.lab = Lab(self.root, host=hardware())
         self.stages = {
             "prepare": stage(contract="packet/v1"),
             "decide": stage(
@@ -435,7 +424,6 @@ class ContractMachine(Counted):
             ),
             "replay": stage(
                 contract="result/v1",
-                nodes=["remote"],
                 needs={"decide": "reader/v3"},
                 roles={"ddp": {"count": 2, "mib": 10 * GIB}},
             ),
@@ -455,7 +443,7 @@ class ContractMachine(Counted):
             name: digest((self.root / item["plugin"]).read_bytes()) for name, item in self.stages.items()
         }
         assert len(set(manifest["plugins"].values())) == 4
-        assert len(set(manifest["probes"].values())) == 2
+        assert manifest["probe"] == digest((self.root / "probe.py").read_bytes())
         self.signed, self.finished = set(), {}
         self.other_key = self.root / "other"
         keygen(self.other_key)
@@ -516,7 +504,6 @@ class ContractMachine(Counted):
                 "protocol",
                 "signature",
                 "replay_source",
-                "remote_probe",
                 "parameter",
             ]
         )
@@ -528,7 +515,6 @@ class ContractMachine(Counted):
             "probe": self.root / "probe.py",
             "nodes": self.lab.topology,
             "replay_source": self.root / "replay.py",
-            "remote_probe": self.root / "remote.py",
         }.get(fault, self.config)
         raw = path.read_bytes()
         if fault == "contract":
@@ -538,7 +524,7 @@ class ContractMachine(Counted):
             changed["stages"]["audit"]["needs"]["decide"] = "reader/v2"
             write(path, changed)
         elif fault == "protocol":
-            write(path, read(path) | {"protocol": "keel/v2"})
+            write(path, read(path) | {"protocol": "keel/v1"})
         elif fault == "signature":
             path = self.lab.plugin
             raw = path.read_bytes()
@@ -594,8 +580,10 @@ class ContractMachine(Counted):
 
 def run_child(lab, cut):
     args = [sys.executable, "-B", "-m", "tests.crash_worker", str(lab.root), cut, str(lab.clock())]
-    result = subprocess.run(
-        args, capture_output=True, text=True, timeout=20, cwd=Path(__file__).resolve().parents[1]
+    result = run_isolated(
+        args,
+        timeout=20,
+        cwd=Path(__file__).resolve().parents[1],
     )
     assert result.returncode == (0 if cut == "restart" else -signal.SIGKILL), (cut, result)
     if cut != "restart":
@@ -617,7 +605,7 @@ class CrashMachine(Counted):
 
     def __init__(self):
         super().__init__()
-        self.lab = Lab(self.root, nodes={"local": {"slots": 256}})
+        self.lab = Lab(self.root, host={"slots": 256})
         self.lab.submit(
             count=256,
             stages={"decide": stage(cost=COST, workers=256)},

@@ -1,0 +1,26 @@
+{
+  "baseline": 3436,
+  "kernel": 1999,
+  "ceiling": 1718,
+  "reduction_percent": 41.821885913853315,
+  "modules": {
+    "src/keel/__init__.py": 2,
+    "src/keel/__main__.py": 2,
+    "src/keel/cli.py": 230,
+    "src/keel/codec.py": 81,
+    "src/keel/engine.py": 302,
+    "src/keel/execution.py": 83,
+    "src/keel/history.py": 72,
+    "src/keel/ledger.py": 333,
+    "src/keel/resources.py": 111,
+    "src/keel/runner.py": 15,
+    "src/keel/smi.py": 156,
+    "src/keel/spec.py": 188,
+    "src/keel/storage.py": 181,
+    "src/keel/supervisor.py": 119,
+    "src/keel/views.py": 124
+  },
+  "passed": false
+}
+Exit code 1
+647bf7122b46f127b3f976e10478495525e5a6c7a2e97be5521ef5cd18e8ff5e  tools/sloc.py

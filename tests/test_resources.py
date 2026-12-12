@@ -1,20 +1,17 @@
-import json
-import shlex
-import subprocess
-import sys
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from hypothesis import given, settings, strategies as st
 
-from keel.resources import place, process
+from keel.execution import process
+from keel.resources import place
 from keel.storage import active
 from keel.views import inspect
-from tests.support import GIB, PAIR, Lab, node, stage
+from tests.support import GIB, PAIR, Lab, hardware, stage
 
 
 def test_two_pairs_take_two_slots_not_four_and_never_overlap(tmp_path):
-    lab = Lab(tmp_path, nodes={"local": node(2)})
+    lab = Lab(tmp_path, host=hardware(2))
     for job in ("alpha", "beta", "gamma"):
         lab.submit(job, count=1, stages={"pair": stage(roles=PAIR)})
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -31,7 +28,7 @@ def test_two_pairs_take_two_slots_not_four_and_never_overlap(tmp_path):
 
 @pytest.mark.parametrize("other_share", [False, True])
 def test_safe_stacking_requires_mutual_consent_and_keeps_entire_reservation(tmp_path, other_share):
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     a = {"devices": ["a"], "share": True, "mib": 12 * GIB}
     lab.submit("first", stages={"s": stage(roles={"r": a})})
     lab.submit("second", stages={"s": stage(roles={"r": a | {"share": other_share}})})
@@ -47,7 +44,7 @@ def test_safe_stacking_requires_mutual_consent_and_keeps_entire_reservation(tmp_
 
 
 def test_external_identity_per_card_and_low_watermark_persist(tmp_path):
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     lab.submit(stages={"pair": stage(roles=PAIR)})
     peers = [{"pid": 312, "start": "boot-a/1012", "mib": 20 * GIB}]
     for device in ("a", "c"):
@@ -80,8 +77,8 @@ def test_external_identity_per_card_and_low_watermark_persist(tmp_path):
         {"free": 10**8, "pids": [{"pid": -1, "start": "boot/2", "mib": 20480}]},
     ],
 )
-def test_bad_samples_fail_closed_for_the_node(tmp_path, bad):
-    lab = Lab(tmp_path, nodes={"local": node()})
+def test_bad_samples_fail_closed_for_the_host(tmp_path, bad):
+    lab = Lab(tmp_path, host=hardware())
     lab.submit(stages={"pair": stage(roles=PAIR)})
     lab.fake.samples["a"] = bad
     assert lab.engine.step("run") is None
@@ -90,7 +87,7 @@ def test_bad_samples_fail_closed_for_the_node(tmp_path, bad):
 
 
 def test_stale_sample_and_drain_during_probe_block_the_launch(tmp_path):
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     lab.submit(stages={"pair": stage(roles=PAIR)})
 
     def delayed(*args):
@@ -112,24 +109,21 @@ def test_stale_sample_and_drain_during_probe_block_the_launch(tmp_path):
     assert not lab.fake.calls
 
 
-def test_same_slot_on_two_hosts_is_not_the_same_device(tmp_path):
-    lab = Lab(tmp_path, nodes={"one": node(1), "two": node(1) | {"ssh": "unit.invalid"}})
-    spec = stage(nodes=["one", "two"], roles={"ddp": {"mib": 10 * GIB, "count": 4}})
-    lab.submit(count=3, stages={"s": spec})
-    a, _ = lab.engine._claim("run", None)
-    b, _ = lab.engine._claim("run", None)
-    assert a.context["placement"]["node"] != b.context["placement"]["node"]
-    assert set(a.request["devices"]) == set(b.request["devices"]) == set("abcd")
-    assert not lab.engine.step("run")
-    lab.engine._execute(a)
-    lab.engine._execute(b)
+def test_one_machine_has_only_one_pool_of_physical_devices(tmp_path):
+    lab = Lab(tmp_path, host=hardware(2))
+    spec = stage(roles={"ddp": {"mib": 10 * GIB, "count": 4}})
+    lab.submit(count=2, stages={"s": spec})
+    first, _ = lab.engine._claim("run", None)
+    assert set(first.request["devices"]) == set("abcd")
+    assert lab.engine._claim("run", None) == (None, "resources")
+    lab.engine._execute(first)
     assert lab.engine.step("run") == "done"
 
 
-def test_unknown_remote_work_is_not_evicted_or_reused(tmp_path):
-    lab = Lab(tmp_path, nodes={"remote": node(1) | {"ssh": "unit.invalid"}})
+def test_unknown_local_work_is_not_evicted_or_reused(tmp_path):
+    lab = Lab(tmp_path, host=hardware(1))
     for job in ("a", "b"):
-        lab.submit(job, stages={"s": stage(nodes=["remote"], roles=PAIR)})
+        lab.submit(job, stages={"s": stage(roles=PAIR)})
     lab.fake.mode = "timeout"
     assert lab.engine.step("a") == "uncertain"
     lab.fake.mode = "ok"
@@ -148,15 +142,15 @@ def test_augmenting_paths_agree_with_exhaustive_permutation_oracle(allowed):
     oracle = any(
         all(d in valid for d, valid in zip(chosen, allowed)) for chosen in permutations("abcd", len(roles))
     )
-    placed = place(spec, {"local": node()}, {"local": {d: 10000 for d in "abcd"}}, [])
+    placed = place(spec, hardware(), {d: 10000 for d in "abcd"}, [])
     assert bool(placed) == oracle
     if placed:
         assert len(placed["devices"]) == len(roles)
         assert all(placed["roles"][str(i)][0] in valid for i, valid in enumerate(allowed))
 
 
-def test_cpu_run_does_not_sample_even_an_equipped_node(tmp_path):
-    lab = Lab(tmp_path, nodes={"local": node()})
+def test_cpu_run_does_not_sample_even_an_equipped_host(tmp_path):
+    lab = Lab(tmp_path, host=hardware())
     lab.fake.sensor_error = True
     lab.submit()
     lab.engine.run("run")
@@ -164,41 +158,23 @@ def test_cpu_run_does_not_sample_even_an_equipped_node(tmp_path):
     assert not any(call["devices"] for call in lab.fake.calls)
 
 
-@pytest.mark.parametrize("alias", ["-oProxyCommand=x", "x;echo", "host\nname", "host name", ""])
-def test_ssh_alias_is_data_not_options(tmp_path, alias):
+@pytest.mark.parametrize(
+    "extra",
+    [{"ssh": "localhost"}, {"nodes": {}}, {"python": "alternate"}, {"host": "other"}, {"port": 10001}],
+)
+def test_single_host_rejects_external_routing_fields(tmp_path, extra):
     with pytest.raises(ValueError):
-        Lab(tmp_path, nodes={"n": {"slots": 1, "ssh": alias}})
+        Lab(tmp_path, host={"slots": 1, **extra})
 
 
-def test_ssh_transport_round_trip_without_a_network_connection(monkeypatch):
-    original = subprocess.run
-    intercepted = []
-
-    def loopback(argv, **kwargs):
-        assert argv[:6] == [
-            "ssh",
-            "-T",
-            "-oBatchMode=yes",
-            "-oStrictHostKeyChecking=yes",
-            "--",
-            "unit.invalid",
-        ]
-        assert len(argv) == 7 and not kwargs.get("shell")
-        assert "untrusted text" not in argv[-1]
-        command = shlex.split(argv[-1])
-        assert command[:4] == ["a path/with a quote'", "-I", "-B", "-c"]
-        intercepted.append(json.loads(kwargs["input"]))
-        return original([sys.executable, *command[1:]], **kwargs)
-
-    monkeypatch.setattr(subprocess, "run", loopback)
+def test_local_worker_round_trip_without_a_shell():
     payload = {"field": "untrusted text '$x && echo || \n", "language": "中文"}
     code = """import os
 def run(r):
     print("a log must not spoil the response")
     return [r, os.environ["CUDA_VISIBLE_DEVICES"], os.environ["NVIDIA_VISIBLE_DEVICES"]]
 """
-    result = process({"ssh": "unit.invalid", "python": "a path/with a quote'"}, code, payload, [], 10)
-    assert intercepted == [[code, payload, []]]
+    result = process({}, code, payload, [], 10)
     assert result == [payload, "", "none"]
 
 
@@ -206,7 +182,7 @@ def run(r):
 def test_last_device_check_cancels_only_the_unlaunched_reservation(tmp_path, fault):
     from tests.support import COST, tree_signature
 
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     lab.submit(stages={"s": stage(roles=PAIR, cost=COST)}, count=1)
     permit, _ = lab.engine._claim("run", None)
     assert lab.view()["open"][0]["launched"] is False
@@ -242,3 +218,20 @@ def test_last_device_check_cancels_only_the_unlaunched_reservation(tmp_path, fau
     assert lab.restart().step("run") == "done"
     assert lab.fake.calls[0]["key"] == permit.context["key"]
     assert lab.tasks()[0]["attempt"] == 1 and len(lab.fake.charges) == 1
+
+
+@pytest.mark.parametrize("problem", ["mislabelled", "duplicate_index", "counter_conflict"])
+def test_inventory_must_represent_distinct_physical_devices(tmp_path, problem):
+    lab = Lab(tmp_path, host=hardware())
+    lab.submit(count=1, stages={"pair": stage(roles=PAIR)})
+    for index, (device, reading) in enumerate(lab.fake.samples.items()):
+        reading.update(uuid=device, index=index, total=48 * GIB, used=8 * GIB)
+    if problem == "mislabelled":
+        lab.fake.samples["a"]["uuid"] = "b"
+    elif problem == "duplicate_index":
+        lab.fake.samples["c"]["index"] = lab.fake.samples["a"]["index"]
+    else:
+        lab.fake.samples["c"]["used"] = 24 * GIB
+    assert lab.engine.step("run") is None
+    assert not lab.fake.calls
+    assert lab.view()["started"] is None and inspect(lab.engine)["alerts"]

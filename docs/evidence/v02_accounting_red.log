@@ -1,0 +1,49 @@
+GPU before pid=717653 rows=11 self_mib=0
+F
+=================================== FAILURES ===================================
+_______ test_a_lost_overrun_reference_cannot_be_signed_as_non_admission ________
+tests/test_reconciliation.py:290: in test_a_lost_overrun_reference_cannot_be_signed_as_non_admission
+    with pytest.raises(ValueError, match="damaged history"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+=========================== short test summary info ============================
+FAILED tests/test_reconciliation.py::test_a_lost_overrun_reference_cannot_be_signed_as_non_admission
+1 failed in 0.23s
+GPU after pid=717653 rows=11 self_mib=0
+
+GPU before pid=722325 rows=11 self_mib=0
+FFFFF
+=================================== FAILURES ===================================
+_________ test_a_ready_flag_alone_cannot_authorize_a_repeat_call[done] _________
+tests/test_reconciliation.py:334: in test_a_ready_flag_alone_cannot_authorize_a_repeat_call
+    with pytest.raises(ValueError, match="retry|history"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+______ test_a_ready_flag_alone_cannot_authorize_a_repeat_call[uncertain] _______
+tests/test_reconciliation.py:334: in test_a_ready_flag_alone_cannot_authorize_a_repeat_call
+    with pytest.raises(ValueError, match="retry|history"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+_______ test_a_ready_flag_alone_cannot_authorize_a_repeat_call[aborted] ________
+tests/test_reconciliation.py:334: in test_a_ready_flag_alone_cannot_authorize_a_repeat_call
+    with pytest.raises(ValueError, match="retry|history"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+________ test_a_ready_flag_alone_cannot_authorize_a_repeat_call[failed] ________
+tests/test_reconciliation.py:334: in test_a_ready_flag_alone_cannot_authorize_a_repeat_call
+    with pytest.raises(ValueError, match="retry|history"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+______ test_a_ready_flag_alone_cannot_authorize_a_repeat_call[lost_proof] ______
+tests/test_reconciliation.py:334: in test_a_ready_flag_alone_cannot_authorize_a_repeat_call
+    with pytest.raises(ValueError, match="retry|history"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+=========================== short test summary info ============================
+FAILED tests/test_reconciliation.py::test_a_ready_flag_alone_cannot_authorize_a_repeat_call[done]
+FAILED tests/test_reconciliation.py::test_a_ready_flag_alone_cannot_authorize_a_repeat_call[uncertain]
+FAILED tests/test_reconciliation.py::test_a_ready_flag_alone_cannot_authorize_a_repeat_call[aborted]
+FAILED tests/test_reconciliation.py::test_a_ready_flag_alone_cannot_authorize_a_repeat_call[failed]
+FAILED tests/test_reconciliation.py::test_a_ready_flag_alone_cannot_authorize_a_repeat_call[lost_proof]
+5 failed in 0.44s
+GPU after pid=722325 rows=11 self_mib=0

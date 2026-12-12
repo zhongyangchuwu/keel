@@ -1,8 +1,8 @@
 import json
 import os
 import sqlite3
-import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -10,6 +10,7 @@ import pytest
 from keel import PROTOCOL
 from keel.cli import main
 from keel.codec import keygen
+from tests.os_support import run_isolated
 from tests.support import Lab, response, tree_signature, write
 
 
@@ -32,9 +33,9 @@ def test_all_commands_have_a_machine_contract(tmp_path, capsys, monkeypatch):
     private = tmp_path / "reviewer"
     public = invoke(capsys, "keygen", private)["data"]["public"]
     assert len(public) == 64 and private.stat().st_mode & 0o777 == 0o600
-    nodes = write(tmp_path / "nodes.json", {"local": {"slots": 2}})
+    nodes = write(tmp_path / "machine.json", {"slots": 2})
     invoke(capsys, "init", nodes, "--public", public, json_first=True)
-    with sqlite3.connect((home / "queue.db").as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect((home / "queue.db").as_uri() + "?mode=ro", uri=True)) as db:
         assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     write(tmp_path / "rows.json", [dict(id="x")])
     (tmp_path / "job.py").write_text("def run(r):\n    raise TimeoutError('paid?')\n")
@@ -48,7 +49,6 @@ def test_all_commands_have_a_machine_contract(tmp_path, capsys, monkeypatch):
             "stages": {
                 "decide": {
                     "plugin": "job.py",
-                    "nodes": ["local"],
                     "contract": "result/v2",
                     "timeout": 15,
                     "workers": 2,
@@ -75,7 +75,7 @@ def test_all_commands_have_a_machine_contract(tmp_path, capsys, monkeypatch):
         tmp_path / "evidence.json",
         dict(proof="independent receipt", token=ctx["token"], response=response(ctx)),
     )
-    invoke(capsys, "resolve", "example", evidence, "--key", private)
+    invoke(capsys, "resolve", "example", evidence, "--key", private, "--as", "succeeded")
     before = tree_signature(home)
     for command in ["top", "watch", "audit"]:
         rest = [] if command == "top" else ["example"]
@@ -132,10 +132,8 @@ def test_console_entry_point_installed_and_works_outside_checkout(tmp_path):
     binary = Path(sys.executable).with_name("keel")
     exe = [binary] if binary.is_file() else [sys.executable, "-B", "-m", "keel"]
     private = tmp_path / "key"
-    result = subprocess.run(
+    result = run_isolated(
         [*exe, "keygen", private, "--json"],
-        capture_output=True,
-        text=True,
         cwd=tmp_path,
         check=True,
         timeout=15,
@@ -152,11 +150,9 @@ def test_offline_example_fits_in_100_lines_and_runs_without_hardware(tmp_path):
     configs = list(root.glob("*.json"))
     assert len(configs) == 4 and sum(len(p.read_text().splitlines()) for p in configs) < 100
     before = tree_signature(root)
-    result = subprocess.run(
+    result = run_isolated(
         [sys.executable, "-B", root / "dry_run.py"],
         check=True,
-        text=True,
-        capture_output=True,
         cwd=tmp_path,
         timeout=30,
         env=dict(os.environ, CUDA_VISIBLE_DEVICES="", NVIDIA_VISIBLE_DEVICES="none"),
@@ -235,9 +231,9 @@ def test_readers_include_committed_wal_without_modifying_even_shm(tmp_path, caps
 
 
 def test_single_screen_human_display_includes_review_identity_and_device_health(tmp_path, capsys):
-    from tests.support import PAIR, node, stage
+    from tests.support import PAIR, hardware, stage
 
-    lab = Lab(tmp_path, nodes={"local": node()})
+    lab = Lab(tmp_path, host=hardware())
     path = lab.prepare(count=1, stages={"s": stage(roles=PAIR)})
     args = ["--home", str(lab.home)]
     assert main([*args, "submit", str(path)]) == 0
@@ -264,19 +260,18 @@ def test_installed_version_and_home_flag_on_either_side(tmp_path, capsys, monkey
 
     lab = Lab(tmp_path)
     row = invoke(capsys, "--version")
-    assert row["command"] == "version" and row["data"]["version"] == version("keel") == "0.1.0"
+    assert row["command"] == "version" and row["data"]["version"] == version("keel") == "0.2.0"
     monkeypatch.setattr(sys, "argv", ["keel", "--version"])
     with pytest.raises(SystemExit) as info:
         runpy.run_module("keel", run_name="__main__")
     assert info.value.code == 0
-    assert "keel 0.1.0" in capsys.readouterr().out
+    assert "keel 0.2.0" in capsys.readouterr().out
     assert invoke(capsys, "top", "--home", lab.home)["data"]["jobs"] == []
     assert invoke(capsys, "--home", lab.home, "top")["data"]["jobs"] == []
 
 
-def test_worker_protocol_isolates_cwd_stdout_and_non_ascii_payloads(tmp_path, capsys, monkeypatch):
-    import io
-    import runpy
+def test_worker_protocol_isolates_cwd_stdout_and_non_ascii_payloads():
+    from keel.execution import process
 
     old = Path.cwd()
     snippet = """import os
@@ -286,23 +281,16 @@ def run(request):
     Path("plugin-file").write_text(request["note"])
     return [os.getcwd(), request["note"], os.environ["CUDA_VISIBLE_DEVICES"]]
 """
-    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
-    monkeypatch.setenv("NVIDIA_VISIBLE_DEVICES", "none")
     request = {"note": "实验 'text' && $value\n"}
-    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps([snippet, request, []])))
-    runpy.run_module("keel.runner", run_name="__main__")
-    captured = capsys.readouterr()
-    assert captured.err.strip() == "plugin diagnostic"
-    scratch, note, visible = json.loads(captured.out)
+    scratch, note, visible = process({}, snippet, request, [], 8)
     assert note == request["note"] and not visible
     assert Path.cwd() == old and Path(scratch) != old and not Path(scratch).exists()
 
 
 def test_importing_worker_does_not_read_stdin_or_run_a_plugin(capsys):
-    import runpy
+    from keel import runner
 
-    worker = runpy.run_module("keel.runner", run_name="bootstrap")
-    assert callable(worker["main"])
+    assert callable(runner.main)
     captured = capsys.readouterr()
     assert not captured.out and not captured.err
 

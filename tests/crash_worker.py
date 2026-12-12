@@ -32,6 +32,7 @@ CUTS = (
 def worker(root, cut, now):
     def die(phase):
         if cut == phase:
+            assert os.getpgid(0) == os.getsid(0) == os.getpid()
             os.kill(os.getpid(), signal.SIGKILL)
 
     def transport(node, code, request, devices, timeout, lock):

@@ -1,6 +1,8 @@
 """Check the complete graph and bind the bytes used to launch each stage."""
 
 import ast
+import math
+import os
 import re
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
@@ -69,30 +71,52 @@ def plugin(base, filename):
     return code
 
 
+def bind_runtime(host):
+    if "grace" in host:
+        grace = host["grace"]
+        require(type(grace) in (int, float) and math.isfinite(grace) and grace >= 0, "invalid grace")
+    if "reply_bytes" in host:
+        integer(host["reply_bytes"], 1)
+    host["search_path"] = os.environ.get("PATH", os.defpath)
+    selected = {}
+    variables = host.get("environment", [])
+    require(isinstance(variables, list), "expected environment variable names")
+    protected = {"PATH", "ENV", "BASH_ENV", "TMPDIR", "HOME", "GCONV_PATH", "SHELLOPTS"}
+    for name in variables:
+        require(isinstance(name, str) and re.fullmatch(r"[A-Za-z_]\w*", name), "bad environment name")
+        require(
+            name not in protected
+            and name not in selected
+            and not name.startswith(("LD_", "DYLD_", "PYTHON", "CUDA_", "NVIDIA_", "KEEL_")),
+            "reserved or duplicate environment name",
+        )
+        require(name in os.environ, f"missing environment variable {name}")
+        selected[name] = os.environ[name]
+    host["runtime_env"] = selected
+
+
 def topology(path):
     raw = path.read_bytes()
-    nodes = mapping(decode(raw))
-    probes = {}
-    endpoints = set()
-    for name, node in nodes.items():
-        fields(node, ["slots"], ["ssh", "python", "devices", "probe", "max_age"])
-        integer(node["slots"], 1)
-        endpoint = node.get("ssh")
-        if "ssh" in node:
-            require(isinstance(endpoint, str) and re.fullmatch(r"[\w][\w.@-]*", endpoint), "bad SSH alias")
-        require(endpoint not in endpoints, "duplicate node endpoint")
-        endpoints.add(endpoint)
-        if "python" in node:
-            require(isinstance(node["python"], str) and node["python"], "bad interpreter")
-        if node.get("devices", {}) != {} or node.keys() & {"probe", "max_age"}:
-            require({"devices", "probe", "max_age"} <= node.keys(), "incomplete device topology")
-            for device in mapping(node["devices"]).values():
-                fields(device, ["kind", "floor"])
-                label(device["kind"])
-                integer(device["floor"])
-            integer(node["max_age"], 1)
-            probes[name] = plugin(path.parent, node["probe"])
-    return nodes, probes, digest(raw)
+    host = decode(raw)
+    fields(host, ["slots"], ["devices", "probe", "max_age", "environment", "grace", "reply_bytes"])
+    integer(host["slots"], 1)
+    bind_runtime(host)
+    probe = None
+    if host.keys() & {"devices", "probe", "max_age"}:
+        require({"devices", "probe", "max_age"} <= host.keys(), "incomplete device topology")
+        for device in mapping(host["devices"]).values():
+            fields(device, ["kind", "floor"])
+            label(device["kind"])
+            integer(device["floor"])
+        integer(host["max_age"], 1)
+        if isinstance(host["probe"], dict):
+            from .smi import validate
+
+            validate(host["probe"])
+            probe = plugin(Path(__file__).parent, "smi.py")
+        else:
+            probe = plugin(path.parent, host["probe"])
+    return host, probe, digest(raw)
 
 
 def kernel_hash():
@@ -107,8 +131,8 @@ BOOT = kernel_hash()
 class Plan:
     config: dict
     inputs: dict
-    nodes: dict
-    probes: dict
+    host: dict
+    probe: str | None
     plugins: dict
     manifest: dict
 
@@ -140,22 +164,21 @@ def load(path, meta):
     require(all(isinstance(row, dict) and "id" in row for row in rows), "each input must have an id")
     by_id = {label(row["id"]): row for row in rows}
     require(len(rows) == len(by_id), "duplicate item")
-    nodes, probes, node_sha = topology(Path(meta["topology"]))
-    require(node_sha == meta["node_sha"], "topology drift")
+    host, probe, topology_sha = topology(Path(meta["topology"]))
+    require(topology_sha == meta["topology_sha"], "topology drift")
     stages = mapping(config["stages"])
     plugins = {}
     graph = TopologicalSorter()
     for name, stage in stages.items():
         fields(
             stage,
-            ["plugin", "contract", "nodes", "workers", "timeout"],
+            ["plugin", "contract", "workers", "timeout"],
             ["needs", "roles", "params", "cost"],
         )
         require(
             isinstance(stage["contract"], str) and re.fullmatch(r"[\w.-]+/v[1-9]\d*", stage["contract"]),
             "unversioned contract",
         )
-        require(names(stage["nodes"]) <= nodes.keys(), "unknown node")
         integer(stage["workers"], 1)
         integer(stage["timeout"], 1)
         for field in ("params", "roles", "needs"):
@@ -182,6 +205,9 @@ def load(path, meta):
         graph.add(name, *needs)
         plugins[name] = plugin(path.parent, stage["plugin"])
     graph.prepare()
+    summary = {}
+    for name, stage in stages.items():
+        summary[name] = {field: stage.get(field, {}) for field in ("contract", "needs", "cost")}
     manifest = dict(
         protocol=PROTOCOL,
         job=config["id"],
@@ -189,9 +215,10 @@ def load(path, meta):
         kernel=BOOT,
         config=digest(raw),
         inputs=digest(inputs),
-        topology=node_sha,
-        stages={k: {x: v.get(x, {}) for x in ("contract", "needs", "cost")} for k, v in stages.items()},
+        topology=topology_sha,
+        runtime=digest(host),
+        stages=summary,
         plugins={k: digest(v.encode()) for k, v in plugins.items()},
-        probes={k: digest(v.encode()) for k, v in probes.items()},
+        probe=digest(probe.encode()) if probe else None,
     )
-    return Plan(config, by_id, nodes, probes, plugins, manifest)
+    return Plan(config, by_id, host, probe, plugins, manifest)

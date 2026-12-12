@@ -5,6 +5,7 @@ from collections import Counter
 from .codec import decode, digest, require, verify
 from .engine import Boundary
 from .ledger import check_lineage, permissions
+from .history import history
 from .storage import job_row, meta, plan_for
 
 
@@ -34,11 +35,17 @@ def summary(db, job, now):
             approved=verified, workers=control["workers"][name], counts=local, blocked=reason
         )
     for task in tasks:
-        if task["state"] in ("failed", "uncertain"):
+        if task["state"] in ("failed", "uncertain", "aborted"):
             alerts.append(f"{task['stage']}/{task['item']} {task['state']} {task['reason']}")
         if task["state"] in ("running", "uncertain"):
             open_items.append(
-                dict(state=task["state"], launched=bool(task["launched"]), **decode(task["context"]))
+                dict(
+                    state=task["state"],
+                    launched=bool(task["launched"]),
+                    cancelled=bool(task["cancelled"]),
+                    reason=task["reason"],
+                    **decode(task["context"]),
+                )
             )
     reasons = {s["blocked"] for s in stages.values() if s["counts"]["ready"]}
     if not blocked and len(reasons) == 1:
@@ -49,6 +56,8 @@ def summary(db, job, now):
         state = "draining" if control["drain"] else "running"
     elif counts["uncertain"] or counts["failed"]:
         state = "uncertain" if counts["uncertain"] else "failed"
+    elif counts["aborted"]:
+        state = "aborted"
     elif not signatures or blocked == "approval":
         state = "pending"
     else:
@@ -57,6 +66,7 @@ def summary(db, job, now):
         job=job,
         state=state,
         sha=sha,
+        head=row["head"],
         stages=stages,
         counts=counts,
         total=len(tasks),
@@ -73,7 +83,7 @@ def summary(db, job, now):
     )
 
 
-def audit(engine, db, job):
+def audit(engine, db, job, anchor):
     issues, artifacts, cache = [], {}, {}
     row = job_row(db, job)
     try:
@@ -95,48 +105,29 @@ def audit(engine, db, job):
                 issues.append(f"{name}/{item} {error}")
     except (OSError, ValueError, SyntaxError, TypeError, KeyError) as error:
         issues.append(str(error))
-    events = [
-        dict(e) | {"detail": decode(e["detail"])}
-        for e in db.execute("SELECT * FROM events WHERE job=? ORDER BY seq", (job,))
-    ]
-    public = meta(db)["public"]
-    for event in events:
-        detail = event["detail"]
-        if "token" not in detail or not detail.get("sha"):
-            continue
-        try:
-            token, sha = detail["token"], detail["sha"]
-            resolution = detail.get("resolution")
-            if resolution:
-                obj = resolution["object"]
-                verify(public, ["resolve", obj, resolution["proof"]], resolution["signature"])
-            else:
-                obj = engine.receipt(token)
-            require(
-                digest(obj) == sha and obj["context"]["token"] == token and engine.object(sha) == obj,
-                "receipt does not match content address",
-            )
-        except (OSError, ValueError, TypeError, KeyError) as error:
-            issues.append(f"receipt {token} {error}")
+    events = history(engine, db, row, issues, anchor)
     return dict(manifest=decode(row["manifest"]), artifacts=artifacts, events=events, issues=issues)
 
 
-def inspect(engine, job=None, *, deep=False):
+def inspect(engine, job=None, *, deep=False, anchor=None):
     with engine.transaction(read=True) as db:
         now = engine.clock()
         names = [job] if job else [row[0] for row in db.execute("SELECT id FROM jobs ORDER BY rowid")]
         jobs = [summary(db, name, now) for name in names]
         devices = [
             dict(r) | {"sample": decode(r["sample"])}
-            for r in db.execute("SELECT * FROM devices ORDER BY node,device")
+            for r in db.execute("SELECT * FROM devices ORDER BY device")
         ]
-        result = dict(at=now, jobs=jobs, devices=devices, alerts=[a for j in jobs for a in j["alerts"]])
+        alerts = []
+        for row in jobs:
+            alerts.extend(row["alerts"])
+        result = dict(at=now, jobs=jobs, devices=devices, alerts=alerts)
         for d in devices:
             if not d["seen"] <= now <= d["expires"]:
                 d["alert"] = "stale sample"
             if d["alert"]:
-                result["alerts"].append(f"{d['node']}/{d['device']} {d['alert']}")
+                result["alerts"].append(f"{d['device']} {d['alert']}")
         if deep:
-            result.update(audit(engine, db, job))
+            result.update(audit(engine, db, job, anchor))
             result["alerts"].extend(result["issues"])
         return result

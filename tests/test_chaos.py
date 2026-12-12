@@ -10,6 +10,7 @@ import pytest
 from keel.codec import decode
 from keel.views import inspect
 from tests.crash_worker import CUTS
+from tests.os_support import new_session
 from tests.support import Lab, tree_signature
 from tests.test_stateful import bills, concurrent_recover, run_child
 
@@ -67,7 +68,7 @@ def test_surviving_local_worker_keeps_flock(tmp_path):
     lab.engine._activate(permit)
     fd = permit.lock.fileno()
     script = "import sys; print('held', flush=True); sys.stdin.readline()"
-    with subprocess.Popen(
+    with new_session(
         [sys.executable, "-I", "-B", "-c", script],
         pass_fds=(fd,),
         stdin=subprocess.PIPE,
@@ -107,7 +108,7 @@ def test_init_can_resume_after_failure_before_publication(tmp_path, monkeypatch)
     from tests.support import write
 
     home = tmp_path / "home"
-    nodes = write(tmp_path / "topology.json", {"local": {"slots": 1}})
+    nodes = write(tmp_path / "topology.json", {"slots": 1})
     public = keygen(tmp_path / "owner")["public"]
     with monkeypatch.context() as patch:
 

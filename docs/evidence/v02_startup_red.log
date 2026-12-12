@@ -1,0 +1,38 @@
+GPU before pid=727899 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/release-env/lib/python3.14/site-packages/keel/__init__.py
+...............................................................................................................................................................................................................live GPU indices=[0, 1, 2, 3, 4, 5, 6, 7] compute_rows=11 identities=11 self_mib=0
+gpu 0 total/used/free 81920 45446 35708 MiB processes 1
+gpu 1 total/used/free 81920 45124 36031 MiB processes 1
+gpu 2 total/used/free 81920 45173 35981 MiB processes 1
+gpu 3 total/used/free 81920 45135 36019 MiB processes 1
+gpu 4 total/used/free 81920 63509 17645 MiB processes 1
+gpu 5 total/used/free 81920 57729 23425 MiB processes 1
+gpu 6 total/used/free 81920 81103 51 MiB processes 3
+gpu 7 total/used/free 81920 75498 5657 MiB processes 2
+..signed live probe: 8 cards recorded, activations=0
+.tree timeout: {'cause': 'timeout', 'exit': -15, 'pgid': 728935, 'sid': 728935, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree cancel: {'cause': 'disconnect', 'exit': -15, 'pgid': 729109, 'sid': 729109, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree interrupt: {'cause': 'disconnect', 'exit': -15, 'pgid': 729121, 'sid': 729121, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree cli_cancel: {'cause': 'disconnect', 'exit': -15, 'pgid': 729155, 'sid': 729155, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree parent_killed: {'cause': 'disconnect', 'exit': -15, 'pgid': 729185, 'sid': 729185, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree worker_killed: {'cause': 'exited', 'exit': -9, 'pgid': 729196, 'sid': 729196, 'signals': ['SIGTERM', 'SIGKILL']}, released, no surviving processes, one bill
+.tree drain: {'cause': 'exited', 'exit': 0, 'pgid': 729214, 'sid': 729214, 'signals': []}, released, no surviving processes, one bill
+.F........concurrent resolve: one signed success, one refused, original receipt preserved
+......SQLITE_BUSY after activation: replayed durable invoice once, one provider call
+..................................................................DispatchMachine rules=2200 sigkill=0 cuts={}
+.ResourceMachine rules=1200 sigkill=0 cuts={}
+.StackMachine rules=1200 sigkill=0 cuts={}
+.ContractMachine rules=1200 sigkill=0 cuts={}
+.CrashMachine rules=1000 sigkill=691 cuts={'closing': 57, 'rejected': 60, 'committed': 44, 'linked': 50, 'receipt': 44, 'activated': 51, 'arming': 41, 'object': 44, 'transaction': 42, 'billed': 49, 'temporary': 57, 'publishing': 42, 'partial': 58, 'reserved': 52}
+...................................................
+=================================== FAILURES ===================================
+___________ test_real_tree_reclaimed_without_external_signals[early] ___________
+tests/test_process_tree.py:102: in test_real_tree_reclaimed_without_external_signals
+    assert eventually(lambda: recorded(tmp_path)), (tmp_path / "controller.log").read_text()
+E   AssertionError:
+E   assert False
+E    +  where False = eventually(<function test_real_tree_reclaimed_without_external_signals.<locals>.<lambda> at 0x7f21854be090>)
+=========================== short test summary info ============================
+FAILED tests/test_process_tree.py::test_real_tree_reclaimed_without_external_signals[early]
+1 failed, 352 passed in 257.73s (0:04:17)
+GPU after pid=727899 rows=11 self_mib=0

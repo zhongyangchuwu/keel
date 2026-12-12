@@ -6,7 +6,7 @@ from threading import Barrier
 
 from keel.codec import encode, keygen
 from keel.engine import Engine
-from keel.resources import process
+from keel.execution import process
 from keel.views import inspect
 
 HERE = Path(__file__).resolve().parent
@@ -15,14 +15,14 @@ HERE = Path(__file__).resolve().parent
 def main():
     together = Barrier(4, timeout=15)
 
-    def offline(node, code, request, devices, timeout, lock=None):
-        # Only the synthetic role IDs travel in JSON. Never forward an SSH target or expose devices.
+    def offline(host, code, request, devices, timeout, lock=None):
+        # Synthetic role IDs travel only as JSON data. Keep real devices hidden.
         stage = request.get("stage")
         if stage == "decide":
             assert not devices
             together.wait()  # Four simultaneous decision permits, without sleeps or paid requests.
         if stage == "replay":
-            assert node.get("ssh") == "offline.invalid" and len(devices) == 1
+            assert len(devices) == 1
         if stage == "end_to_end":
             assert len(set(devices)) == 2 and set(request["roles"]) == {"policy", "sim"}
         return process({}, code, request, [], timeout, lock)

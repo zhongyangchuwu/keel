@@ -1,0 +1,146 @@
+"""Local Linux supervisor. The worker session is distinct from the controller and supervisor."""
+
+import ctypes
+import json
+import os
+import select
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+PR_SET_CHILD_SUBREAPER = 36
+
+
+def adopt_descendants():
+    # Only this disposable, single-job interpreter becomes a subreaper.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0):
+        raise OSError(ctypes.get_errno(), "cannot adopt worker descendants")
+
+
+class Session:
+    """Own a new session. No PID, PGID or process list is accepted from the caller."""
+
+    def __init__(self, argv, **options):
+        if signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL:
+            raise RuntimeError("managed sessions require exclusive child reaping")
+        self.child = subprocess.Popen(argv, start_new_session=True, **options)
+        self.pgid = self.child.pid
+        self.signals = []
+        self.verify_leader()
+
+    def verify_leader(self):
+        pid = self.child.pid
+        if pid <= 1 or pid == os.getpgrp() or self.pgid != pid:
+            raise RuntimeError("invalid managed group")
+        if os.getpgid(pid) != pid or os.getsid(pid) != pid:
+            raise RuntimeError("managed session identity changed")
+
+    def live(self):
+        if self.pgid != self.child.pid or self.pgid <= 1 or self.pgid == os.getpgrp():
+            raise RuntimeError("invalid managed group")
+        if self.child.poll() is None:
+            # Sole waiter. A racing exit leaves an unreaped leader pinning this ID.
+            self.verify_leader()
+            return True
+        # After leader exit, wait only for *our own* adopted children in that PGID.
+        # A live, waitable child pins the original group until this supervisor reaps it.
+        try:
+            while os.waitpid(-self.pgid, os.WNOHANG)[0]:
+                continue
+        except ChildProcessError:
+            return False
+        return True
+
+    def send(self, sig):
+        if not self.live():
+            return False
+        os.killpg(self.pgid, sig)
+        self.signals.append(sig.name)
+        return True
+
+    def stop(self, grace):
+        if not self.send(signal.SIGTERM):
+            return
+        until = time.monotonic() + grace
+        while self.live():
+            remaining = until - time.monotonic()
+            if remaining <= 0:
+                self.send(signal.SIGKILL)
+                break
+            time.sleep(min(remaining, 0.02))
+        self.child.wait()
+        # Drain any terminated grandchildren before releasing a result or the token lock.
+        try:
+            while True:
+                os.waitpid(-self.pgid, 0)
+        except ChildProcessError:
+            return
+
+
+def monitor(session, channel, duration):
+    """After one complete request, EOF or extra input means the owner went away."""
+    poller = select.poll()
+    poller.register(channel, select.POLLIN | select.POLLHUP | select.POLLERR)
+    until = time.monotonic() + duration
+    while session.child.poll() is None:
+        remaining = until - time.monotonic()
+        if remaining <= 0:
+            return "timeout"
+        if poller.poll(min(remaining * 1000, 40)):
+            return "disconnect"
+    return "exited"
+
+
+def supervise(packet, channel):
+    adopt_descendants()
+    argv = [sys.executable, "-I", "-B", "-m", "keel.runner"]
+    with tempfile.TemporaryDirectory() as scratch, tempfile.TemporaryFile() as request:
+        with tempfile.TemporaryFile() as reply:
+            fd = reply.fileno()
+            payload = [*packet["call"], fd, packet["reply_bytes"]]
+            request.write(json.dumps(payload, allow_nan=False).encode())
+            request.seek(0)
+            environment = dict(packet["environment"])
+            environment.update(TMPDIR=scratch, PATH=os.environ.get("PATH", os.defpath))
+            group = Session(
+                argv,
+                stdin=request,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                pass_fds=(fd,),
+                env=environment,
+                cwd=scratch,
+            )
+            try:
+                cause = monitor(group, channel, packet["duration"])
+            finally:
+                group.stop(packet["grace"])
+            trace = dict(
+                pgid=group.pgid,
+                sid=group.pgid,
+                signals=group.signals,
+                cause=cause,
+                exit=group.child.returncode,
+            )
+            reply.seek(0)
+            return trace, reply.read(packet["reply_bytes"] + 1)
+
+
+def serve():
+    with os.fdopen(int(sys.argv[1]), "rb") as frame:
+        packet = json.load(frame)
+    trace, body = supervise(packet, sys.stdin.buffer)
+    record = json.dumps(trace).encode() + b"\n"
+    if len(sys.argv) > 2:
+        with os.fdopen(int(sys.argv[2]), "wb") as lock:
+            lock.write(record)
+            lock.flush()
+            os.fsync(lock.fileno())
+    sys.stdout.buffer.write(record + body)
+
+
+if __name__ == "__main__":
+    serve()

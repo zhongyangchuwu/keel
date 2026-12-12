@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keel"
-version = "0.1.0"
-description = "Local, signed and resumable experiment execution over SQLite and SSH"
+version = "0.2.0"
+description = "Signed, resumable experiment execution on one Linux server"
 requires-python = ">=3.11"
 dependencies = ["cryptography>=41"]
 readme = "README.md"
 
 [project.optional-dependencies]
-test = ["pytest>=8", "hypothesis>=6.120"]
+test = ["pytest>=8", "hypothesis>=6.120", "coverage>=7"]
 
 [project.scripts]
 keel = "keel.cli:main"
@@ -21,7 +21,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers -ra"
+addopts = "--strict-markers -ra -W error"
 
 [tool.ruff]
 line-length = 108
