@@ -1,0 +1,24 @@
+GPU before pid=575831 rows=13 self_mib=0
+....................................................................................................................................................................................DispatchMachine rules=2200 sigkill=0 cuts={}
+.ResourceMachine rules=1200 sigkill=0 cuts={}
+.StackMachine rules=1200 sigkill=0 cuts={}
+.ContractMachine rules=1200 sigkill=0 cuts={}
+.CrashMachine rules=1000 sigkill=143 cuts={'arming': 14, 'temporary': 6, 'publishing': 10, 'rejected': 14, 'closing': 10, 'activated': 12, 'billed': 13, 'committed': 7, 'linked': 7, 'object': 10, 'receipt': 9, 'partial': 12, 'reserved': 9, 'transaction': 10}
+...................................................
+235 passed in 95.88s (0:01:35)
+GPU after pid=575831 rows=13 self_mib=0
+Name                    Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------------
+src/keel/__init__.py        2      0      0      0   100%
+src/keel/__main__.py        2      0      0      0   100%
+src/keel/cli.py           141      0     56      0   100%
+src/keel/codec.py          62      0      4      0   100%
+src/keel/engine.py        186      0     60      0   100%
+src/keel/ledger.py        215      0     60      0   100%
+src/keel/resources.py     100      0     42      0   100%
+src/keel/runner.py         16      0      2      0   100%
+src/keel/spec.py          128      0     32      0   100%
+src/keel/storage.py        98      0     18      0   100%
+src/keel/views.py          97      0     38      0   100%
+-------------------------------------------------------------------
+TOTAL                    1047      0    312      0   100%

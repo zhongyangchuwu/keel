@@ -1,0 +1,278 @@
+GPU before pid=596337 rows=13 self_mib=0
+FFFF..FFFFFFF{"command":null,"error":{"message":"the following arguments are required: key","type":"ValueError"},"ok":false,"protocol":"keel/v1"}
+FFFFFFFFFFFFF..FFFtree drain: released, no surviving processes, one bill
+.Fsshd loopback uid=20705517 port=37671 exit=0 state=done
+.FF
+=================================== FAILURES ===================================
+______________________ test_core_respects_declared_width _______________________
+tests/test_redteam.py:29: in test_core_respects_declared_width
+    assert width == 108 and not overflow, overflow
+E   AssertionError: [('storage.py', 22, 117), ('storage.py', 27, 114)]
+E   assert (108 == 108 and not [('storage.py', 22, 117), ('storage.py', 27, 114)])
+______________ test_no_statement_packing_or_nested_comprehensions ______________
+tests/test_redteam.py:44: in test_no_statement_packing_or_nested_comprehensions
+    assert not nested, nested
+E   AssertionError: [('spec.py', 193), ('storage.py', 57), ('engine.py', 66)]
+E   assert not [('spec.py', 193), ('storage.py', 57), ('engine.py', 66)]
+__________________ test_sqlite_busy_is_actionable_and_atomic ___________________
+tests/test_redteam.py:81: in test_sqlite_busy_is_actionable_and_atomic
+    assert error.get("code") == "SQLITE_BUSY" and error.get("retryable") is True, error
+E   AssertionError: {'message': 'database is locked', 'type': 'OperationalError'}
+E   assert (None == 'SQLITE_BUSY')
+E    +  where None = <built-in method get of dict object at 0x7f13e2067840>('code')
+E    +    where <built-in method get of dict object at 0x7f13e2067840> = {'message': 'database is locked', 'type': 'OperationalError'}.get
+_______________ test_clock_rollback_cannot_reopen_expired_budget _______________
+tests/test_redteam.py:91: in test_clock_rollback_cannot_reopen_expired_budget
+    assert lab.restart().step("run") is None, "rollback re-opened a closed wall-clock budget"
+E   AssertionError: rollback re-opened a closed wall-clock budget
+E   assert 'done' is None
+E    +  where 'done' = step('run')
+E    +    where step = <keel.engine.Engine object at 0x7f13e1f71f30>.step
+E    +      where <keel.engine.Engine object at 0x7f13e1f71f30> = restart()
+E    +        where restart = <tests.support.Lab object at 0x7f13e225afd0>.restart
+________ test_uncertain_receipt_truncated_after_quarantine_is_detected _________
+tests/test_redteam.py:132: in test_uncertain_receipt_truncated_after_quarantine_is_detected
+    assert any(token in issue for issue in inspect(lab.engine, "run", deep=True)["issues"])
+E   assert False
+E    +  where False = any(<generator object test_uncertain_receipt_truncated_after_quarantine_is_detected.<locals>.<genexpr> at 0x7f13e1f84c80>)
+___________ test_audit_detects_missing_or_edited_resolution[delete] ____________
+tests/test_redteam.py:151: in test_audit_detects_missing_or_edited_resolution
+    assert inspect(lab.engine, "run", deep=True)["issues"], change
+E   AssertionError: delete
+E   assert []
+____________ test_audit_detects_missing_or_edited_resolution[edit] _____________
+tests/test_redteam.py:151: in test_audit_detects_missing_or_edited_resolution
+    assert inspect(lab.engine, "run", deep=True)["issues"], change
+E   AssertionError: edit
+E   assert []
+___________ test_audit_detects_missing_or_edited_resolution[retime] ____________
+tests/test_redteam.py:151: in test_audit_detects_missing_or_edited_resolution
+    assert inspect(lab.engine, "run", deep=True)["issues"], change
+E   AssertionError: retime
+E   assert []
+_______ test_signed_resolution_has_explicit_dispositions[succeeded-done] _______
+tests/test_redteam.py:174: in test_signed_resolution_has_explicit_dispositions
+    assert exit_code == 0, result
+E   AssertionError: {'command': None, 'error': {'message': 'unrecognized arguments: --as succeeded', 'type': 'ValueError'}, 'ok': False, 'protocol': 'keel/v1'}
+E   assert 1 == 0
+_______ test_signed_resolution_has_explicit_dispositions[requeue-ready] ________
+tests/test_redteam.py:174: in test_signed_resolution_has_explicit_dispositions
+    assert exit_code == 0, result
+E   AssertionError: {'command': None, 'error': {'message': 'unrecognized arguments: --as requeue', 'type': 'ValueError'}, 'ok': False, 'protocol': 'keel/v1'}
+E   assert 1 == 0
+______ test_signed_resolution_has_explicit_dispositions[aborted-aborted] _______
+tests/test_redteam.py:174: in test_signed_resolution_has_explicit_dispositions
+    assert exit_code == 0, result
+E   AssertionError: {'command': None, 'error': {'message': 'unrecognized arguments: --as aborted', 'type': 'ValueError'}, 'ok': False, 'protocol': 'keel/v1'}
+E   assert 1 == 0
+__________________ test_private_key_discovery_and_public_file __________________
+tests/test_redteam.py:194: in test_private_key_discovery_and_public_file
+    assert main(["keygen", "--json"]) == 0
+E   AssertionError: assert 1 == 0
+E    +  where 1 = main(['keygen', '--json'])
+_________________ test_private_key_must_stay_private[symlink] __________________
+tests/test_redteam.py:215: in test_private_key_must_stay_private
+    with pytest.raises((ValueError, OSError)):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE any of (ValueError, OSError)
+________________ test_private_key_must_stay_private[accessible] ________________
+tests/test_redteam.py:215: in test_private_key_must_stay_private
+    with pytest.raises((ValueError, OSError)):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE any of (ValueError, OSError)
+_________________ test_unreviewed_environment_is_not_inherited _________________
+tests/test_redteam.py:232: in test_unreviewed_environment_is_not_inherited
+    assert lab.engine.object(lab.tasks()[0]["sha"])["response"]["data"] is None
+E   AssertionError: assert 'changed-after-approval' is None
+_________________ test_inherited_path_is_not_a_launch_selector _________________
+tests/test_redteam.py:239: in test_inherited_path_is_not_a_launch_selector
+    with pytest.raises(ValueError, match="drift"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+________________ test_large_native_stdout_cannot_corrupt_reply _________________
+tests/test_redteam.py:253: in test_large_native_stdout_cannot_corrupt_reply
+    assert process({}, code, payload, [], 8) == payload
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/keel/resources.py:42: in process
+    return decode(result.stdout)
+           ^^^^^^^^^^^^^^^^^^^^^
+src/keel/codec.py:35: in decode
+    obj = json.loads(text, object_pairs_hook=unique, parse_float=finite, parse_constant=finite)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/data/miniconda/miniconda3/lib/python3.14/json/__init__.py:365: in loads
+    return cls(**kw).decode(s)
+           ^^^^^^^^^^^^^^^^^^^
+/data/miniconda/miniconda3/lib/python3.14/json/decoder.py:345: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/data/miniconda/miniconda3/lib/python3.14/json/decoder.py:363: in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+E   json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+______ test_signed_smi_probe_is_accepted_without_importing_vendor_modules ______
+tests/test_redteam.py:270: in test_signed_smi_probe_is_accepted_without_importing_vendor_modules
+    lab = Lab(tmp_path, nodes={"local": node})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/support.py:122: in __init__
+    self.engine.init(self.topology, self.public)
+src/keel/storage.py:123: in init
+    node_sha = topology(path)[2]
+               ^^^^^^^^^^^^^^
+src/keel/spec.py:94: in topology
+    probes[name] = plugin(path.parent, node["probe"])
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/keel/spec.py:56: in plugin
+    code = source(base, filename).decode()
+           ^^^^^^^^^^^^^^^^^^^^^^
+src/keel/spec.py:51: in source
+    require(isinstance(filename, str) and filename, "expected a file name")
+src/keel/codec.py:16: in require
+    raise ValueError(message)
+E   ValueError: expected a file name
+_______________ test_accept_real_inventory_not_only_free_counter _______________
+tests/test_redteam.py:283: in test_accept_real_inventory_not_only_free_counter
+    assert lab.engine.step("run") == "done"
+E   AssertionError: assert None == 'done'
+E    +  where None = step('run')
+E    +    where step = <keel.engine.Engine object at 0x7f13e1fac0f0>.step
+E    +      where <keel.engine.Engine object at 0x7f13e1fac0f0> = <tests.support.Lab object at 0x7f13e20afc50>.engine
+_______ test_ssh_return_status_survives_the_transport_boundary[7-failed] _______
+tests/test_redteam.py:302: in test_ssh_return_status_survives_the_transport_boundary
+    assert lab.engine.step("run") == expected
+E   AssertionError: assert 'uncertain' == 'failed'
+E
+E     - failed
+E     + uncertain
+____ test_ssh_return_status_survives_the_transport_boundary[255-uncertain] _____
+tests/test_redteam.py:304: in test_ssh_return_status_survives_the_transport_boundary
+    assert str(rc) in record["reason"], record["reason"]
+E   AssertionError: transport failure ValueError
+E   assert '255' in 'transport failure ValueError'
+E    +  where '255' = str(255)
+______________ test_human_ledger_surfaces_reconciliation_identity ______________
+tests/test_redteam.py:322: in test_human_ledger_surfaces_reconciliation_identity
+    assert ctx["key"] in screen and ctx["token"] in screen
+E   assert ('e62a0ac23ce42ab061992842f59d7f78649a0953538f1ae50c51082988855905' in 'KEEL  watch  1 jobs   1 alerts\n! decide/case-0 uncertain transport failure TimeoutError\nrun  uncertain  0/1  wall c...0e57ed30b5\ninput 0+10/10000  output 0+5/5000  wall 1797082617.7/1000s\n  decide  signed  workers=4  {"uncertain":1}\n')
+_________________ test_signed_ssh_configuration_and_deadlines __________________
+tests/test_redteam.py:337: in test_signed_ssh_configuration_and_deadlines
+    lab = Lab(tmp_path, nodes={"local": node})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/support.py:122: in __init__
+    self.engine.init(self.topology, self.public)
+src/keel/storage.py:123: in init
+    node_sha = topology(path)[2]
+               ^^^^^^^^^^^^^^
+src/keel/spec.py:78: in topology
+    fields(node, ["slots"], ["ssh", "python", "devices", "probe", "max_age"])
+src/keel/spec.py:22: in fields
+    require(
+src/keel/codec.py:16: in require
+    raise ValueError(message)
+E   ValueError: expected fields ['slots'], optional ['ssh', 'python', 'devices', 'probe', 'max_age']
+___________ test_declared_environment_bound_at_activation_not_logged ___________
+tests/test_redteam.py:352: in test_declared_environment_bound_at_activation_not_logged
+    lab = Lab(tmp_path, nodes={"local": {"slots": 1, "environment": ["TEST_OPTION"]}})
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/support.py:122: in __init__
+    self.engine.init(self.topology, self.public)
+src/keel/storage.py:123: in init
+    node_sha = topology(path)[2]
+               ^^^^^^^^^^^^^^
+src/keel/spec.py:78: in topology
+    fields(node, ["slots"], ["ssh", "python", "devices", "probe", "max_age"])
+src/keel/spec.py:22: in fields
+    require(
+src/keel/codec.py:16: in require
+    raise ValueError(message)
+E   ValueError: expected fields ['slots'], optional ['ssh', 'python', 'devices', 'probe', 'max_age']
+__________ test_real_tree_reclaimed_without_external_signals[timeout] __________
+tests/test_process_tree.py:112: in test_real_tree_reclaimed_without_external_signals
+    assert eventually(lambda: unlocked(tmp_path) and reap_recorded(owned), 3), (
+E   AssertionError: ('timeout', 'lock held or test processes remain', {'supervisor': None, 'worker': None, 'middle': (596559, 596559, 797610201), 'leaf': (596559, 596559, 797610205)})
+E   assert False
+E    +  where False = eventually(<function test_real_tree_reclaimed_without_external_signals.<locals>.<lambda> at 0x7f13e1fdd4e0>, 3)
+__________ test_real_tree_reclaimed_without_external_signals[cancel] ___________
+tests/test_process_tree.py:112: in test_real_tree_reclaimed_without_external_signals
+    assert eventually(lambda: unlocked(tmp_path) and reap_recorded(owned), 3), (
+E   AssertionError: ('cancel', 'lock held or test processes remain', {'supervisor': None, 'worker': (597312, 597312, 797610725), 'middle': (597312, 597312, 797610730), 'leaf': (597312, 597312, 797610734)})
+E   assert False
+E    +  where False = eventually(<function test_real_tree_reclaimed_without_external_signals.<locals>.<lambda> at 0x7f13e1fdce00>, 3)
+_______ test_real_tree_reclaimed_without_external_signals[parent_killed] _______
+tests/test_process_tree.py:112: in test_real_tree_reclaimed_without_external_signals
+    assert eventually(lambda: unlocked(tmp_path) and reap_recorded(owned), 3), (
+E   AssertionError: ('parent_killed', 'lock held or test processes remain', {'supervisor': None, 'worker': (597374, 597374, 797611058), 'middle': (597374, 597374, 797611063), 'leaf': (597374, 597374, 797611067)})
+E   assert False
+E    +  where False = eventually(<function test_real_tree_reclaimed_without_external_signals.<locals>.<lambda> at 0x7f13e1fdcbf0>, 3)
+___________ test_real_tree_reclaimed_without_external_signals[early] ___________
+tests/test_process_tree.py:112: in test_real_tree_reclaimed_without_external_signals
+    assert eventually(lambda: unlocked(tmp_path) and reap_recorded(owned), 3), (
+E   AssertionError: ('early', 'lock held or test processes remain', {'supervisor': None, 'worker': None, 'middle': (597505, 597505, 797611460), 'leaf': (597505, 597505, 797611464)})
+E   assert False
+E    +  where False = eventually(<function test_real_tree_reclaimed_without_external_signals.<locals>.<lambda> at 0x7f13e1fdde80>, 3)
+________ test_loopback_returns_verified_artifact_or_business_failure[7] ________
+tests/test_loopback.py:56: in test_loopback_returns_verified_artifact_or_business_failure
+    assert result == expected, (lab.tasks()[0]["reason"], server.log.read_text()[-1700:])
+E   AssertionError: ('transport failure ValueError', 'om efd 11
+E     debug2: channel 0: closing read-efd 11
+E     debug2: channel 0: ibuf empty
+E     de...546180/19546180 (e=19546180/19546180)
+E     debug1: restore_uid: (unprivileged)
+E     debug1: audit_event: unhandled event 12
+E     ')
+E   assert 'uncertain' == 'failed'
+E
+E     - failed
+E     + uncertain
+_________________ test_loopback_loss_holds_then_signed_resolve _________________
+tests/test_loopback.py:90: in test_loopback_loss_holds_then_signed_resolve
+    assert eventually(lambda: unlocked(root) and reap_recorded(ids.values()), 4), "remote leak"
+E   AssertionError: remote leak
+E   assert False
+E    +  where False = eventually(<function test_loopback_loss_holds_then_signed_resolve.<locals>.<lambda> at 0x7f13e1fdeae0>, 4)
+=========================== short test summary info ============================
+FAILED tests/test_redteam.py::test_core_respects_declared_width - AssertionEr...
+FAILED tests/test_redteam.py::test_no_statement_packing_or_nested_comprehensions
+FAILED tests/test_redteam.py::test_sqlite_busy_is_actionable_and_atomic - Ass...
+FAILED tests/test_redteam.py::test_clock_rollback_cannot_reopen_expired_budget
+FAILED tests/test_redteam.py::test_uncertain_receipt_truncated_after_quarantine_is_detected
+FAILED tests/test_redteam.py::test_audit_detects_missing_or_edited_resolution[delete]
+FAILED tests/test_redteam.py::test_audit_detects_missing_or_edited_resolution[edit]
+FAILED tests/test_redteam.py::test_audit_detects_missing_or_edited_resolution[retime]
+FAILED tests/test_redteam.py::test_signed_resolution_has_explicit_dispositions[succeeded-done]
+FAILED tests/test_redteam.py::test_signed_resolution_has_explicit_dispositions[requeue-ready]
+FAILED tests/test_redteam.py::test_signed_resolution_has_explicit_dispositions[aborted-aborted]
+FAILED tests/test_redteam.py::test_private_key_discovery_and_public_file - As...
+FAILED tests/test_redteam.py::test_private_key_must_stay_private[symlink] - F...
+FAILED tests/test_redteam.py::test_private_key_must_stay_private[accessible]
+FAILED tests/test_redteam.py::test_unreviewed_environment_is_not_inherited - ...
+FAILED tests/test_redteam.py::test_inherited_path_is_not_a_launch_selector - ...
+FAILED tests/test_redteam.py::test_large_native_stdout_cannot_corrupt_reply
+FAILED tests/test_redteam.py::test_signed_smi_probe_is_accepted_without_importing_vendor_modules
+FAILED tests/test_redteam.py::test_accept_real_inventory_not_only_free_counter
+FAILED tests/test_redteam.py::test_ssh_return_status_survives_the_transport_boundary[7-failed]
+FAILED tests/test_redteam.py::test_ssh_return_status_survives_the_transport_boundary[255-uncertain]
+FAILED tests/test_redteam.py::test_human_ledger_surfaces_reconciliation_identity
+FAILED tests/test_redteam.py::test_signed_ssh_configuration_and_deadlines - V...
+FAILED tests/test_redteam.py::test_declared_environment_bound_at_activation_not_logged
+FAILED tests/test_process_tree.py::test_real_tree_reclaimed_without_external_signals[timeout]
+FAILED tests/test_process_tree.py::test_real_tree_reclaimed_without_external_signals[cancel]
+FAILED tests/test_process_tree.py::test_real_tree_reclaimed_without_external_signals[parent_killed]
+FAILED tests/test_process_tree.py::test_real_tree_reclaimed_without_external_signals[early]
+FAILED tests/test_loopback.py::test_loopback_returns_verified_artifact_or_business_failure[7]
+FAILED tests/test_loopback.py::test_loopback_loss_holds_then_signed_resolve
+30 failed, 6 passed in 28.11s
+GPU after pid=596337 rows=13 self_mib=0
+Name                    Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------------
+src/keel/__init__.py        2      0      0      0   100%
+src/keel/__main__.py        2      2      0      0     0%   1-3
+src/keel/cli.py           141     36     56     15    72%   25, 70, 72, 74, 76, 79, 81, 83-86, 90, 92, 95, 101, 108, 110-121, 133->127, 145, 150, 167-172
+src/keel/codec.py          62      4      4      0    94%   61-62, 81-82
+src/keel/engine.py        186     30     60     16    80%   37, 39, 53, 75, 77, 82, 132, 136, 148, 203-205, 212-214, 223-226, 239, 268-269, 272-276, 278, 282-283
+src/keel/ledger.py        215     55     60     11    69%   20, 58-66, 89-116, 162, 166, 190, 205, 208-212, 216-223, 232-238, 253-254, 260, 262-264, 281
+src/keel/resources.py     100     35     42      9    59%   54-66, 76, 83, 93, 99, 111, 116-129, 133, 139-146, 148->108, 151-153
+src/keel/runner.py         16     16      2      0     0%   3-26
+src/keel/spec.py          128      2     32      2    98%   174, 176
+src/keel/storage.py        98      2     18      1    96%   111-112
+src/keel/views.py          97     11     38      5    85%   24->30, 28-29, 32, 49, 53, 96-97, 135-138
+-------------------------------------------------------------------
+TOTAL                    1047    193    312     59    78%
