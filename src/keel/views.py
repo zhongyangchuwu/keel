@@ -6,6 +6,7 @@ from .codec import decode, digest, require, verify
 from .engine import Boundary
 from .history import history
 from .ledger import check_lineage, permissions
+from .queue import terminal
 from .storage import job_row, meta, plan_for
 
 
@@ -76,9 +77,19 @@ def summary(db, job, now):
         (job,),
     ).fetchone()
     end = last["at"] if last and state in {"failed", "done", "aborted"} else now
+    # Only reopening the whole job begins a new generation. Task retries stay in the same one.
+    generation = db.execute(
+        "SELECT 1 + count(*) FROM events WHERE job=? AND event='requeue'", (job,)
+    ).fetchone()[0]
+    event_seq = db.execute("SELECT max(seq) FROM events WHERE job=?", (job,)).fetchone()[0]
     return dict(
         job=job,
         state=state,
+        terminal=terminal(db, job, {}) is not None,
+        queue_id=meta(db)["queue"],
+        generation=generation,
+        event_seq=event_seq,
+        uncertain_count=counts["uncertain"],
         policy=manifest["policy"],
         mode=manifest["mode"],
         priority=manifest["priority"],

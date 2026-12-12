@@ -1,0 +1,32 @@
+Staged Git tree ff7a6916a51ddace22e8fc6b3d3cb3783af672bb
+SOURCE_DATE_EPOCH=1797098400
+Build tools: 3.14.7 84.2.1 0.48.0
+Offline wheel cache verified
+ec25dfb8dea77ac6634f0c2a5ffc677378b83bd16de29d670d50b509e8cf7331  keel-0.3.1-py3-none-any.whl
+ec25dfb8dea77ac6634f0c2a5ffc677378b83bd16de29d670d50b509e8cf7331  keel-0.3.1-py3-none-any.whl
+Rebuilt from two clean trees, byte-identical
+No broken requirements found.
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.3.1
+pip==26.2.1
+pycparser==3.12
+{"command":"version","data":{"version":"0.3.1"},"ok":true,"protocol":"keel/v3"}
+{"command":"version","data":{"version":"0.3.1"},"ok":true,"protocol":"keel-notify/v1"}
+Installed imports /data/code/keel/.keel/v31/rel1/venv/lib/python3.14/site-packages/keel/__init__.py /data/code/keel/.keel/v31/rel1/venv/lib/python3.14/site-packages/keel_notify/__init__.py
+28 modules match installed, source and wheel bytes
+No broken requirements found.
+cffi==2.1.1
+coverage==7.18.0
+cryptography==51.0.1
+hypothesis==6.151.9
+iniconfig==2.3.1
+keel==0.3.1
+packaging==26.4
+pip==26.2.1
+pluggy==1.7.0
+pycparser==3.12
+Pygments==2.21.0
+pytest==9.2.0
+sortedcontainers==2.4.0
+Runtime-only install, both scripts, test extras and package metadata verified

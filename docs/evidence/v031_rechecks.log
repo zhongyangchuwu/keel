@@ -1,0 +1,53 @@
+Development reproductions, pre-fix test output (selected lines).
+GPU before pid=1120697 rows=17 self_mib=0
+.............................F...F...                                    [100%]
+=================================== FAILURES ===================================
+_ test_resume_a_claim_after_requeue_even_if_next_generation_already_completed __
+tests/test_notify_faults.py:138: in test_resume_a_claim_after_requeue_even_if_next_generation_already_completed
+    assert new["generation"] == 2 and new["state"] == "queued"
+E   AssertionError: assert (2 == 2 and 'failed' == 'queued'
+E
+E     - queued
+E     + failed)
+_________ test_submit_reports_partial_registration_and_separate_repair _________
+tests/test_notify_faults.py:214: in test_submit_reports_partial_registration_and_separate_repair
+    service.register(book, lab.owner, None, path=path)
+src/keel_notify/service.py:34: in register
+    return result | book.attach(job, view["sha"], thread, workflow, sources)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+tests/test_notify_faults.py:209: in full
+    raise sqlite3.OperationalError("disk full")
+E   sqlite3.OperationalError: disk full
+=========================== short test summary info ============================
+FAILED tests/test_notify_faults.py::test_resume_a_claim_after_requeue_even_if_next_generation_already_completed
+FAILED tests/test_notify_faults.py::test_submit_reports_partial_registration_and_separate_repair
+2 failed, 35 passed in 41.67s
+GPU after pid=1120697 rows=17 self_mib=0
+Post-fix targeted run: notification tests, terminal views, CLI, red team and AST gate.
+GPU before pid=1127831 rows=17 self_mib=0
+138 passed in 54.94s
+GPU after pid=1127831 rows=17 self_mib=0
+
+Baseline-only run during development. Excerpt from original failure (no timeout change).
+GPU before pid=1131453 rows=17 self_mib=0
+=================================== FAILURES ===================================
+____________________ test_interleavings[CrashMachine-5-200] ____________________
+  | hypothesis.errors.FlakyFailure: Inconsistent results from replaying a test case!
+  |   last: INTERESTING from TimeoutExpired at /data/miniconda/miniconda3/lib/python3.14/subprocess.py:1268
+  |   this: INTERESTING from FlakyStrategyDefinition at /data/code/keel/.venv/lib/python3.14/site-packages/hypothesis/internal/conjecture/datatree.py:1106 (2 sub-exceptions)
+    | subprocess.TimeoutExpired: Command '['/data/code/keel/.venv/bin/python', '-B', '-m', 'tests.crash_worker', '/data/code/keel/.keel/v31/tmp/tmpm63hk8ox', 'linked', '1226']' timed out after 20 seconds
+    | hypothesis.errors.FlakyStrategyDefinition: Inconsistent data generation! Data generation behaved differently between different runs. Is your data generation depending on external state?
+    +------------------------------------
+=========================== short test summary info ============================
+FAILED tests/test_stateful.py::test_interleavings[CrashMachine-5-200] - hypot...
+1 failed, 465 passed in 443.89s (0:07:23)
+GPU after pid=1131453 rows=17 self_mib=0
+
+30 linked trials, then the 14 deterministic windows and unmodified full CrashMachine:
+GPU before pid=1154157 rows=17 self_mib=0
+linked ×30: all 30 passed, including both fresh-process restarts per fixture. Median 0.394s, max 0.442s.
+Original per-process deadline retained at 20 s. Starting all crash boundaries and CrashMachine.
+..............CrashMachine rules=1000 sigkill=691 cuts={'closing': 57, 'rejected': 60, 'committed': 44, 'linked': 50, 'receipt': 44, 'activated': 51, 'arming': 41, 'object': 44, 'transaction': 42, 'billed': 49, 'temporary': 57, 'publishing': 42, 'partial': 58, 'reserved': 52}
+.
+15 passed in 198.74s (0:03:18)
+GPU after pid=1154157 rows=17 self_mib=0

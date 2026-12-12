@@ -32,6 +32,9 @@ def check(phase):
 def main():
     os.chdir(ROOT)
     sys.path.insert(0, str(ROOT))
+    for name in tuple(os.environ):
+        if name.startswith(("CODEX_", "OPENAI_", "KEEL_")):
+            del os.environ[name]
     OUT.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as private:
         os.environ.update(
@@ -50,7 +53,10 @@ def main():
 
             print("Python", sys.version.split()[0], "package", importlib.util.find_spec("keel").origin)
             measure = coverage.Coverage(
-                config_file=False, source=["keel"], branch=True, data_file=str(OUT / "coverage")
+                config_file=False,
+                source=["keel", "keel_notify"],
+                branch=True,
+                data_file=str(OUT / "coverage"),
             )
             with measure.collect():
                 result = pytest.main(

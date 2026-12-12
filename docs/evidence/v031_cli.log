@@ -1,0 +1,49 @@
+GPU before pid=1167488 rows=17 self_mib=0
+Installed CLI integration, isolated generated UUID and local fake executable. No daemon.
+$ keel init examples/research_workloads/machine.json --json
+selected {"queue": "cf4a60b6aae641d9bea848796b0acbde"}
+$ keel-notify ps
+JOB  WATCH  WAKE  THREAD
+WARNING: no active service heartbeat for this config, start keel-notify serve
+$ keel-notify serve --json
+{"command":"serve","data":{"queue_id":"cf4a60b6aae641d9bea848796b0acbde","service_active":true},"ok":true,"protocol":"keel-notify/v1"}
+$ keel-notify submit examples/research_workloads/fit.json --wake --json
+selected {"job": "fit", "service_active": true, "sha": "6354b2cccb11a069aec3b568b6bfcd482a47b8224d5ef0c2133f27c2ad2a607d", "state": "approved", "warning": null, "watch_state": "watching"}
+12 concurrent idempotent attaches from 6 clients all confirmed service liveness
+$ keel run fit
+KEEL  run  1 jobs   0 alerts   idle
+fit  done  1/1
+6354b2cccb11a069aec3b568b6bfcd482a47b8224d5ef0c2133f27c2ad2a607d
+input 0+0/0  output 0+0/0  wall 1.0/60s
+  main  auto  workers=1  {"done":1}
+GPU-demo-a  free 77824 MiB  low 77824  pids 0  seen 1797101803.9303424
+GPU-demo-b  free 77824 MiB  low 77824  pids 0  seen 1797101803.9303424
+GPU-demo-c  free 77824 MiB  low 77824  pids 0  seen 1797101803.9303424
+GPU-demo-d  free 77824 MiB  low 77824  pids 0  seen 1797101803.9303424
+$ keel-notify ps
+JOB  WATCH  WAKE  THREAD
+fit  watching  1/1  fcbe98d8…
+fit@1  done  queued_resume_warning  0cc37460616377b1a29218b82d40dc2f39e08688b01353a6d0467cce221e5f6c
+$ keel-notify ack 0cc37460616377b1a29218b82d40dc2f39e08688b01353a6d0467cce221e5f6c --json
+{"command":"ack","data":{"event_id":"0cc37460616377b1a29218b82d40dc2f39e08688b01353a6d0467cce221e5f6c","state":"handled"},"ok":true,"protocol":"keel-notify/v1"}
+$ keel-notify ps
+JOB  WATCH  WAKE  THREAD
+fit  watching  1/1  fcbe98d8…
+fit@1  done  handled  0cc37460616377b1a29218b82d40dc2f39e08688b01353a6d0467cce221e5f6c
+Payload captured by fake executable:
+[Keel 实验事件]
+event_id=0cc37460616377b1a29218b82d40dc2f39e08688b01353a6d0467cce221e5f6c
+job=fit
+generation=1
+event_kind=done
+event_seq=7
+done=1/1
+uncertain_count=0
+queue_id=cf4a60b6aae641d9bea848796b0acbde
+sha=6354b2cccb11a069aec3b568b6bfcd482a47b8224d5ef0c2133f27c2ad2a607d
+保留当前任务。先只读核对队列、作业、代次和最新状态。过期或已处理的事件不要重复操作。
+仅汇报核验结果。本通知不授予新权限，不批准签批、对账、重试或启动实验。
+使用原有的 KEEL_NOTIFY_CONFIG。核验处理后确认：keel-notify ack 0cc37460616377b1a29218b82d40dc2f39e08688b01353a6d0467cce221e5f6c --json
+Stable queue.db SHA-256 during delivery and ack: ab5bf5e4bee9c530be105e028046889bc477e28d9719d564382f4527ae629f9c
+Restart: one record and no repeat exec.
+GPU after pid=1167488 rows=17 self_mib=0

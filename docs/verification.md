@@ -1,8 +1,64 @@
-# Keel 0.3.0 单机验收
+# Keel 单机验收
+
+## v0.3.1 · 只读作业快照和独立通知
+
+2026-12-12 UTC，基线 `6a18e8cdef875ee1f168e1924e1a0a6f00787c23`。从同一 Git 暂存树独立构建两次，使用全新 venv 安装其中一份，在导出的源码目录运行原有测试和新增回归。以下为[完整验收输出](evidence/v031_wheel.log)、[构建与安装](evidence/v031_install.log)、[隔离 CLI 实录](evidence/v031_cli.log)、[静态计量](evidence/v031_sloc.log)和[开发期故障与复测](evidence/v031_rechecks.log)。
+
+|指标|v0.3.0|v0.3.1|
+|---|---:|---:|
+|内核模块 / SLOC|20 / 3,189|20 / 3,199，增加 10|
+|独立通知模块 / SLOC|无|8 / 575|
+|安装包 SLOC / 最大行宽|3,189 / 108|3,774 / 108|
+|测试|466|511 通过，0 失败，0 跳过|
+|语句|2,614 / 2,614|3,048 / 3,048，100%|
+|分支出口|880 / 880|974 / 974，100%|
+|状态机 / 实际规则步数|6 / 7,600|7 / 8,600|
+|覆盖率排除行 / 部分覆盖分支|0 / 0|0 / 0|
+
+[验收入口](../tools/verify.py)关闭外部 pytest 插件，移除会话、供方和队列环境变量，使用 `config_file=False`、`source=["keel","keel_notify"]` 和 `branch=True` 计量安装包。运行 483.96 秒。内核 2,617 条语句和 880 个分支出口，通知包 431 条语句和 94 个分支出口。子进程场景另用独立进程、文件锁、进程身份、收费记录和假 CLI 的调用日志校验。两个包都没有覆盖率豁免指令。原有 466 项仅同步两处版本断言。[AST 门禁](../tests/test_zero_hardcoding.py)及 [SLOC 计数器](../tools/sloc.py)与基线逐字节一致。新增检查拒绝内核中出现会话标识和投递模块引用。Ruff 检查及格式检查通过。
+
+历史 `tools/sloc.py` 统计整个 `src/`，包括通知包。相对 3,436 行历史基准，总量增加 9.84%。**历史 1,718 行压缩阈值仍未达标，计数器返回 1。** 通知包高于初步估算，主要额外实现了独立进程组监督、重启恢复和多根依赖的共享额度。内核无新表、迁移或写入路径。
+
+### 关键边界
+
+- [只读视图](../tests/test_terminal_views.py)在有未合并 WAL 的情况下对照 `watch` 和 `ps`，检查整个目录的文件字节、大小和修改时间。一个批任务显示失败但仍有行可运行时 `terminal=false`。仍有在途条目时，已隔离的条目单独计数。未启动的子作业能从父作业失败推导终态。
+- [真实故障](../tests/test_notify_faults.py)中两个观察器只有一个启动测试 CLI。在后者持有子进程时向已核验的测试观察器发送 SIGKILL，监督器收到 EOF，回收自建会话。重启得到 `delivery_unknown`，没有第二次启动，也没有残留后代。主账本 `queue.db` 前后 SHA-256 均为 `411dc5893d91d73abc4b126cbca6ebe4cf095aaca817a4ea9e3dc344e8abeb6c`。另验真超时、假 CLI 自杀、异常返回、错误目标、过大输出、只读目录、不可执行文件和预检通过但解释器缺失。后者尝试启动三次，未占用额度。
+- [登记与回执](../tests/test_notify.py)覆盖离线警告、strict 保持 pending、原会话确认、跨会话拒绝、重复确认、不同根的汇合和重排额度。批中隔离数 1 → 2 → 3 仅一次提前唤醒。签名结清后因同一工作流额度已用完，仅记录终态。回调消息不包含业务输出或私钥变量。
+- [独立状态机](../tests/test_notify_stateful.py)执行 1,000 步。对照按工作流分别维护的额度模型，核验重复观察、领取、禁用、重新登记、确认和崩溃恢复。进程边界另由 [两个安装后入口](../tests/test_notify_console.py)演练。额外 CLI 实验中六个客户端并发重复登记十二次，只有一个入队回执，恢复警告由原测试会话确认后转为 handled。
+- 本次仅使用隔离的假二进制、临时 UUID 和临时数据目录。没有接入真实 Codex daemon、发送真实消息或调用推理 API。只读 `nvidia-smi` 采集 8 张卡和 17 条计算进程记录，硬件队列激活 0 次，测试进程 PID 1161794 的显存为 0 → 0 MiB。
+- 开发中已复现并修复两个问题。未投递的旧领取可能先占用新代次额度，现在重启先复核旧领取。提交后通知库写入失败时曾只报告 SQLite 错误，现在说明主作业已存在并提示使用 attach。另一次仅运行原 466 项时，`CrashMachine` 的 `linked` 切点一次超出原 20 秒，重放未复现，根因未确定。未放宽时限。该切点单独连续 30 次通过，最慢 0.442 秒。14 个确定性切点和 1,000 步崩溃状态机再次通过。
+
+### 构建和复验
+
+Python 3.14.7、setuptools 84.2.1、wheel 0.48.0，`SOURCE_DATE_EPOCH=1797098400`。归档 `dist/keel-0.3.1-py3-none-any.whl` 的 SHA-256 为 `ec25dfb8dea77ac6634f0c2a5ffc677378b83bd16de29d670d50b509e8cf7331`。本地 `dist/SHA256SUMS` 记载校验值，沿用已有 dist 忽略规则。28 个模块在源码、wheel 和安装目录之间逐字节一致。仅装运行依赖及追加测试依赖后分别执行 `pip check`，均通过。可在已有构建依赖和离线 wheel 目录的环境中复验，`WHEELHOUSE` 指向依赖目录。
+
+```bash
+mkdir -p .keel/tmp
+export TMPDIR="$PWD/.keel/tmp" SOURCE_DATE_EPOCH=1797098400
+work=$(mktemp -d)
+mkdir "$work/code"
+git archive HEAD | tar -x -C "$work/code"
+python -B -m pip wheel --no-index --no-deps --no-build-isolation -w "$work" "$work/code"
+wheel="$work/keel-0.3.1-py3-none-any.whl"
+sha256sum "$wheel"
+python -B -m venv "$work/venv"
+py="$work/venv/bin/python"
+"$py" -I -B -m pip install --no-index --find-links="$WHEELHOUSE" "$wheel"
+"$py" -I -B -m pip check
+"$work/venv/bin/keel" --version --json
+"$work/venv/bin/keel-notify" --version --json
+"$py" -I -B -m pip install --no-index --find-links="$WHEELHOUSE" "$wheel[test]"
+"$py" -I -B -m pip check
+PATH="$work/venv/bin:$PATH" "$py" -I -B -u "$work/code/tools/verify.py"
+```
+
+实机验收入口需要 `nvidia-smi`。无硬件时请按[通知手册](notifications.md)运行离线回归。真实投递和会话恢复仍需在有授权的目标环境核实。服务只订阅当前快照，可能错过在两次扫描之间已经解封的短暂隔离。投递结果未知时优先避免重复。独立通知库与主账本不共享事务，提交窗口异常后应检查订阅。一个账户无法通过线程 UUID 实现密钥隔离。
+
+## v0.3.0 · 单机调度验收
 
 2026-12-12 UTC。基线为 `f9956eac275659a7363a81cd75ae5319e8f0aba0`。比较基线[原始 wheel 日志](evidence/v02_wheel.log)与[本次全新安装日志](evidence/v03_wheel.log)。历史故障 H01–H24 的回归映射保留在末尾。
 
-## 结果
+### 结果
 
 |指标|v0.2.0|v0.3.0|
 |---|---:|---:|
@@ -20,7 +76,7 @@
 
 [原始计量及静态检查](evidence/v03_sloc.log)逐文件列出物理行、有效 SLOC 和最大行宽。内核增加 1,190 SLOC，距 3,436 行参考实现少 247 行。历史 `tools/sloc.py` 的 **1,718 SLOC 压缩门槛未达标，原始退出码 1**。沿用 v0.2.0 对计数范围、阈值和布尔值真实性的测试。`tools/sloc.py`、`tools/verify.py` 和[硬编码门禁](../tests/test_zero_hardcoding.py)与基线逐字节一致。47 段违规输入、合法动态值与全包 AST 检查通过。Ruff 格式和静态检查通过。安装包未加覆盖率排除项。
 
-## 发布与复现
+### 发布与复现
 
 [安装记录](evidence/v03_install.log)来自两个独立 Git 暂存树导出目录。固定 `SOURCE_DATE_EPOCH=1797089600`，Python 3.14.7、setuptools 84.2.1、wheel 0.48.0 构建得到相同文件。`dist/keel-0.3.0-py3-none-any.whl` 的 SHA-256 为 `bd48ac88f0bc5512641487319191776a80c36cb01cff11331ee1471800c86de9`。成品遵循已有 dist 忽略规则，校验值同时写入本地 `dist/SHA256SUMS`。运行依赖和测试依赖分两次在全新 venv 离线安装，两次 `pip check` 均通过。安装包、wheel 与源码的 Python 文件集合及内容一致。
 
@@ -49,7 +105,7 @@ python -B tools/sloc.py --baseline /data/code/Spotter
 
 `tools/verify.py` 的硬件验收要求可用的 nvidia-smi。无 GPU 时使用 `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B -m pytest -q -s`，缺少硬件时相关测试显式跳过。此路径只代表离线验证。
 
-## 负载与队列
+### 负载与队列
 
 - [公开蓝图](../tests/test_blueprints.py)按原样运行 [demo.py](../examples/research_workloads/demo.py)。四个标准库 CPU rank 绑定相同的回环会合端口 49215、独立 PGID 及同一组四个虚拟 UUID。排空时均以 SIGUSR1 存盘退出，同步保存第 1 步并从该步恢复。扫描作业最初被 `waiting_dep: fit` 阻塞，成功后读取三个存档，三个评分进程的时间段真实重叠。收费演练通过各模拟请求记录的单调时钟区间算出实际并发峰值 4。
 - [真实进程边界](../tests/test_native.py)分别触发 cancel、drain、墙钟到期，工作进程在信号处理器内延迟 0.25 秒再写状态。实测从请求到文件可读分别为 0.325s、0.298s、0.336s，后续均续到第 37 步，进程和监督器无残留。控制器遭 SIGKILL 后监督器先存盘回收，恢复按有限策略只重排一次。一个 rank 非零时其他三个被收割。非白名单、疑似 OOM、重启次数耗尽都停止重排。
@@ -58,13 +114,13 @@ python -B tools/sloc.py --baseline /data/code/Spotter
 - [日志实验](../tests/test_observation.py)使用另一个 CLI 进程在任务结束前读到两路日志，确认最后一行出现一次。每流灌入 4 MiB，设置每段 512 字节，各只保留两段。另测低磁盘可用性、文件轮转、角色筛选、链接拒绝和实时读取前后账本无变化。
 - [命令行实录](evidence/v03_cli.log)来自安装后的 `keel`。独立演练 standard 的免签、四卡排空和重开窗口，以及 strict 的签批、并发变化、签名扩额、本地模拟丢单及补录。6 张模拟账单中 1 条隔离，重复 tick 后仍为 6 张。签字补录后结清 input 42 和 output 18，占位归零，锚点审计 0 项异常。实录中提交输出仅摘录 job、state 和 sha，resolve 保留完整 JSON。此独立演练不计入测试总数。
 
-## 状态机和失效注入
+### 状态机和失效注入
 
 [QueueScheduler](../tests/test_queue_stateful.py)以独立模型跟踪任务、父子顺序、在途集合与显存承诺。8 段随机轨迹共 800 步，混合两线程竞争领取、并发提交、外部显存突占、失败、排空与恢复。每段结束后撤销外部压力，检查所有可满足任务均可收敛。再持续引入更高优先级小任务，检查两次 GPU 补位后的预留、CPU 通行和四卡优先获取。8 次均通过。这些检查覆盖有限轨迹。永久外部占用、隔离和不可行规格不承诺排队上界。
 
 其余[五个状态机](../tests/test_stateful.py)分别执行 2,200、1,200、1,200、1,200、1,000 步。CrashMachine 的 691 次受控自杀覆盖全部 14 个切点。另有 14 + 8 个确定性崩溃恢复用例。每次故障注入先验证子进程会话归属，再写入所到切点并向自身发信号。审批、超额、SQLite 写冲突、截断、429、时钟回拨与对账竞争继续运行基线回归。
 
-## 开发中发现的反例
+### 开发中发现的反例
 
 这些失败来自开发中的 v0.3 候选版本。
 
@@ -73,7 +129,7 @@ python -B tools/sloc.py --baseline /data/code/Spotter
 3. [真实双调度器竞态](evidence/v03_sensor_red.log)中完全相同的两帧倒序返回。较早一帧未能写回就撤销了 B 的许可，使 C 抢先运行。现在只允许内容完全相同的、无告警且有效的新帧支持原许可。更新读数出现 PID、水位不足、未来时间或采样失败均拒绝。修复后的[八轮竞争实测](evidence/v03_sensor_recheck.log)每轮 7 项均通过。
 4. [首次 wheel 验收](evidence/v03_fixture_red.log)的临时进程在发布对象窗口超过 20 秒，后续清理等待也超时。管道和未等待的子进程在垃圾回收时触发了第二个用例的资源告警。随后确认该 PID 已不存在，原 wheel 单独复跑 30 次均通过。未能确定宿主延迟的具体原因。保留 20 秒原超时，夹具在核验归属和强制退出后等待收割，使用上下文管理器关闭管道。新增真实超时回归，核对原错误、两条管道关闭及进程消失。未屏蔽告警。
 
-## 宿主机只读验收
+### 宿主机只读验收
 
 同一 pytest 进程 PID 917996 在测试前后均未出现在计算进程表，自身 0 → 0 MiB。没有导入 GPU 计算框架。通过[内置探针](../tests/test_nvidia_probe.py)独立核对 8 个 UUID、11 条计算进程记录、11 个进程身份。真实队列验证设置每卡 floor 等于总量，实际业务激活 0 次。`top --live` 查询真实硬件且源账本无改动。以下为该次快照，驱动可能另有保留空间。
 
@@ -90,7 +146,7 @@ python -B tools/sloc.py --baseline /data/code/Spotter
 
 没有启动真实 DDP、仿真、付费推理或旧调度器。Spotter 只读。未检验实际通信库、物理 OOM、供应方 429、计费幂等性、主机掉电或驱动挂死。进程主动改组、监督进程自身被杀和不可中断内核等待需要额外系统隔离。真实部署前的差异见[接管清单](spotter_handoff.md)。
 
-## 缺陷和可执行回归的逐项对应
+### 缺陷和可执行回归的逐项对应
 
 旧修订、路径、行号及反例时序见 [尸检报告](postmortem_archaeology.md)。下表中的状态机均位于 [test_stateful.py](../tests/test_stateful.py)，由 `test_interleavings` 运行。规则完成后执行独立模型检查。为便于阅读，D、R、S、C、K 分别表示 DispatchMachine、ResourceMachine、StackMachine、ContractMachine、CrashMachine。
 

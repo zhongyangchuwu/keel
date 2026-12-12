@@ -1,0 +1,10 @@
+{
+  "keel_home": "../.keel/demo-notify/ledger",
+  "state_dir": "../.keel/demo-notify/inbox",
+  "codex_home": "~/.codex",
+  "codex_binary": "~/.codex/packages/app-server-daemon/current/bin/codex",
+  "poll_seconds": 5,
+  "delivery_timeout_seconds": 30,
+  "max_auto_wake": 1,
+  "max_start_retries": 2
+}

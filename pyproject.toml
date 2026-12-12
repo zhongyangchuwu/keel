@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "keel"
-version = "0.3.0"
+version = "0.3.1"
 description = "Single-host experiment scheduler for supervised commands, role groups and auditable batches"
 requires-python = ">=3.11"
 dependencies = ["cryptography>=41"]
@@ -15,6 +15,7 @@ test = ["pytest>=8", "hypothesis>=6.120", "coverage>=7"]
 
 [project.scripts]
 keel = "keel.cli:main"
+keel-notify = "keel_notify.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

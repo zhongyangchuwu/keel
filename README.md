@@ -1,4 +1,4 @@
-# Keel 0.3.0 · 单机多卡实验队列
+# Keel 0.3.1 · 单机多卡实验队列
 
 Keel 在一台 Linux 服务器上统一运行训练、耦合评测和分条批处理。所有作业共用一个 SQLite WAL 账本、一套准入规则和 Linux subreaper 监督器。支持 CPU、整组独占 GPU、声明峰值后的叠跑，以及需签批和对账的付费阶段。
 
@@ -17,6 +17,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install .
 keel --version
+keel-notify --version
 python -I -B examples/research_workloads/demo.py
 ```
 
@@ -59,6 +60,31 @@ keel audit sweep
 |`keel audit ID [--anchor HEAD]`|核验清单、签名、父产物、事件链和对账封印。可要求先前保存的可信链头仍在链上|
 
 每个命令支持 `--json`。单次结果包含 `protocol, command, ok, data`，命令错误返回非零和 `error.type, error.message`。审计异常返回非零、`ok=false` 与 `data.issues`。SQLite 写锁超时还返回 `error.code="SQLITE_BUSY"` 和 `retryable=true`。检查 `data.jobs[].state` 和各阶段计数来判断作业结果。先查账再重试账本命令，勿自行重复收费调用。
+
+## 在原会话接收实验结果
+
+`keel watch ID --json` 和 `keel ps --json` 的每个作业都返回 `queue_id`、`generation`、`event_seq`、`terminal` 和 `uncertain_count`。以 `terminal` 判断是否结案。批处理中部分行失败时仍可能有可运行的行。即使整体仍为 running，`uncertain_count` 也能提前标出待核账行。
+
+同一个 wheel 提供独立的 [keel-notify](docs/notifications.md)。它读取已提交快照，在独立目录持久化订阅、额度与回执。普通 `keel` 命令不启动通知服务。以下是**真实唤醒**示例，启用后可能消耗原会话的模型额度。仅在准备好接收消息时使用。离线演练见上文。
+
+```bash
+# 两个终端从仓库根目录使用相同环境和配置
+export KEEL_NOTIFY_CONFIG="$PWD/examples/notify.json"
+export KEEL_HOME="$PWD/.keel/demo-notify/ledger"
+
+# 终端一，在独立示例队列首次使用时初始化
+keel init examples/research_workloads/machine.json
+keel-notify serve
+
+# 终端二，在原 Codex 会话中执行
+keel-notify submit examples/research_workloads/fit.json --wake --json
+keel run fit
+keel-notify ps --json
+# 原会话只读核验后，将 EVENT_ID 设为通知中的 event_id
+keel-notify ack "$EVENT_ID" --json
+```
+
+为现有作业使用 `keel-notify attach ID --wake`。默认示例每条依赖链最多唤醒一次，重排和重新登记保留额度。服务离线时登记仍会保存，并显示警告。入队回执和实际处理回执分别记录。遇到 `delivery_unknown` 时先检查原会话和本地记录，服务不会自动重复投递。通知不赋予签批或重试权限。
 
 ## 声明任务与环境
 
