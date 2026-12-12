@@ -1,0 +1,41 @@
+Two CLI processes share a ledger. Seven checks per round including interleaved sensors.
+Round 1
+GPU before pid=881733 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 36903 50639 three single grants
+7 passed, 71 deselected in 3.85s
+GPU after pid=881733 rows=11 self_mib=0
+Round 2
+GPU before pid=881802 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 39011 39991 three single grants
+7 passed, 71 deselected in 3.96s
+GPU after pid=881802 rows=11 self_mib=0
+Round 3
+GPU before pid=882167 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 60353 32795 three single grants
+7 passed, 71 deselected in 3.94s
+GPU after pid=882167 rows=11 self_mib=0
+Round 4
+GPU before pid=882286 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 51617 50403 three single grants
+7 passed, 71 deselected in 3.63s
+GPU after pid=882286 rows=11 self_mib=0
+Round 5
+GPU before pid=882412 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 41769 58597 three single grants
+7 passed, 71 deselected in 3.75s
+GPU after pid=882412 rows=11 self_mib=0
+Round 6
+GPU before pid=882484 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 33847 38533 three single grants
+7 passed, 71 deselected in 3.75s
+GPU after pid=882484 rows=11 self_mib=0
+Round 7
+GPU before pid=882584 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 49443 48891 three single grants
+7 passed, 71 deselected in 3.84s
+GPU after pid=882584 rows=11 self_mib=0
+Round 8
+GPU before pid=882660 rows=11 self_mib=0
+two scheduler processes, distinct active rendezvous ports 60151 59111 three single grants
+7 passed, 71 deselected in 3.65s
+GPU after pid=882660 rows=11 self_mib=0

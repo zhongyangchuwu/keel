@@ -1,0 +1,97 @@
+GPU before pid=917996 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/__init__.py
+........................................{"job": "ddp", "ranks": 4, "master": ["127.0.0.1", 49215], "saved": 1, "resumed": 1, "state": "done"}
+{"job": "pair", "endpoint": ["127.0.0.1", 54199], "state": "done"}
+{"job": "sweep", "afterok": "fit", "completed": 3, "peak": 3}
+{"job": "api", "peak": 4, "invoices": 6, "settled": {"input": 42, "output": 18}}
+
+..............................................................................................................................checkpoint cancel: SIGUSR1, saved after 0.325s, resumed step 37, no survivors
+.checkpoint drain: SIGUSR1, saved after 0.298s, resumed step 37, no survivors
+.checkpoint wall clock: SIGUSR1, saved after 0.336s, resumed step 37, no survivors
+......coupled failure: server exit 41, client TERM -> KILL, descendant lock free, no survivors
+......................coupled file readiness: received actual endpoint 36707
+............................................live GPU indices=[0, 1, 2, 3, 4, 5, 6, 7] compute_rows=11 identities=11 self_mib=0
+gpu 0 total/used/free 81920 45446 35708 MiB processes 1
+gpu 1 total/used/free 81920 45124 36031 MiB processes 1
+gpu 2 total/used/free 81920 45173 35981 MiB processes 1
+gpu 3 total/used/free 81920 45135 36019 MiB processes 1
+gpu 4 total/used/free 81920 63509 17645 MiB processes 1
+gpu 5 total/used/free 81920 57729 23425 MiB processes 1
+gpu 6 total/used/free 81920 81103 51 MiB processes 3
+gpu 7 total/used/free 81920 75498 5657 MiB processes 2
+..signed live probe: 8 cards recorded, activations=0
+.KEEL  1 jobs  snapshot
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+stream           continuous    0  running      0.4s  main
+[main/main#1 stdout] begin live
+[main/main#1 stdout] closed live
+[main/main#1 stderr] diagnostic
+logs -f: sibling CLI received stdout + stderr live, then final line exactly once
+..two 4 MiB streams drained, retained at most 2 x 512 bytes per stream
+.....KEEL  0 jobs  live
+GPU   0  used 45446/81920  free 35708 MiB  procs 1 (45436 MiB)
+GPU   1  used 45124/81920  free 36031 MiB  procs 1 (45114 MiB)
+GPU   2  used 45173/81920  free 35981 MiB  procs 1 (45164 MiB)
+GPU   3  used 45135/81920  free 36019 MiB  procs 1 (45126 MiB)
+GPU   4  used 63509/81920  free 17645 MiB  procs 1 (63486 MiB)
+GPU   5  used 57729/81920  free 23425 MiB  procs 1 (57714 MiB)
+GPU   6  used 81103/81920  free 51 MiB  procs 3 (81074 MiB)
+GPU   7  used 75498/81920  free 5657 MiB  procs 2 (75476 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+....KEEL  3 jobs  snapshot
+GPU   0  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   1  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   2  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   3  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+trainA           continuous    0  running      0.9s  main 0,1
+trainB           continuous    0  running      0.8s  main 2,3
+trainC           continuous    0  queued       0.0s  waiting_gpus: need 2 exclusive, avail 0
+two scheduler processes, distinct active rendezvous ports 49741 41443 three single grants
+...tree timeout: {'cause': 'timeout', 'exit': -15, 'log_errors': {}, 'pgid': 920326, 'sid': 920326, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree cancel: {'cause': 'disconnect', 'exit': -15, 'log_errors': {}, 'pgid': 920364, 'sid': 920364, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree interrupt: {'cause': 'disconnect', 'exit': -15, 'log_errors': {}, 'pgid': 920379, 'sid': 920379, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree cli_cancel: {'cause': 'disconnect', 'exit': -15, 'log_errors': {}, 'pgid': 920400, 'sid': 920400, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree parent_killed: {'cause': 'disconnect', 'exit': -15, 'log_errors': {}, 'pgid': 920423, 'sid': 920423, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree worker_killed: {'cause': 'exited', 'exit': -9, 'log_errors': {}, 'pgid': 920432, 'sid': 920432, 'signal': 9, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree drain: {'cause': 'exited', 'exit': 0, 'log_errors': {}, 'pgid': 920449, 'sid': 920449, 'signal': 0, 'signals': [], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree early: {'cause': 'exited', 'exit': 0, 'log_errors': {}, 'pgid': 920458, 'sid': 920458, 'signal': 0, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.partial startup: {'cause': 'disconnect', 'exit': -15, 'log_errors': {}, 'pgid': 920486, 'sid': 920486, 'signal': 15, 'signals': ['SIGTERM'], 'tail': {'stderr': '', 'stdout': ''}}, no automatic reissue
+..backfill: 2 short grants, gang reservation persisted, CPU passed, higher-priority overlap held
+....afterok cascaded across two unstarted jobs, afterany ran once on terminal failure
+...........................................................QueueScheduler {'gang': 67, 'pair': 73, 'share': 89, 'cpu': 60, 'steps': 800, 'grants': 286, 'done': 279, 'bounded_progress': 8, 'quiescent': 8, 'shared': 28, 'drain': 67, 'pressure': 51, 'afterany': 36, 'afterok': 21, 'failed': 7}
+.........concurrent resolve: one signed success, one refused, original receipt preserved
+......SQLITE_BUSY after activation: replayed durable invoice once, one provider call
+..................................................................DispatchMachine rules=2200 sigkill=0 cuts={}
+.ResourceMachine rules=1200 sigkill=0 cuts={}
+.StackMachine rules=1200 sigkill=0 cuts={}
+.ContractMachine rules=1200 sigkill=0 cuts={}
+.CrashMachine rules=1000 sigkill=691 cuts={'closing': 57, 'rejected': 60, 'committed': 44, 'linked': 50, 'receipt': 44, 'activated': 51, 'arming': 41, 'object': 44, 'transaction': 42, 'billed': 49, 'temporary': 57, 'publishing': 42, 'partial': 58, 'reserved': 52}
+...................................................
+466 passed in 459.90s (0:07:39)
+GPU after pid=917996 rows=11 self_mib=0
+Name                                                                                      Stmts   Miss Branch BrPart  Cover   Missing
+-------------------------------------------------------------------------------------------------------------------------------------
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/__init__.py         2      0      0      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/__main__.py         2      0      0      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/cli.py            266      0    102      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/codec.py           72      0      6      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/engine.py         318      0    108      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/execution.py       79      0     26      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/gang.py           202      0     60      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/history.py         60      0     24      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/ledger.py         338      0     92      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/logs.py           111      0     38      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/queue.py          169      0     76      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/resources.py      103      0     46      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/runner.py          15      0      2      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/schema.py         103      0     38      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/smi.py            150      0     70      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/spec.py           135      0     40      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/storage.py        133      0     32      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/supervisor.py     124      0     40      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/views.py          101      0     46      0   100%
+/data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel/workloads.py      131      0     34      0   100%
+-------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                                                                                      2614      0    880      0   100%
+{'covered_lines': 2614, 'num_statements': 2614, 'percent_covered': 100.0, 'percent_covered_display': '100', 'missing_lines': 0, 'excluded_lines': 0, 'percent_statements_covered': 100.0, 'percent_statements_covered_display': '100', 'num_branches': 880, 'num_partial_branches': 0, 'covered_branches': 880, 'missing_branches': 0, 'percent_branches_covered': 100.0, 'percent_branches_covered_display': '100'}

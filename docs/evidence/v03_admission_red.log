@@ -1,0 +1,10 @@
+GPU before pid=837756 rows=11 self_mib=0
+E   Failed: expected other, was granted eval
+E   Failed: DID NOT RAISE ValueError
+E   AssertionError: assert 'done' is None
+E    +  where 'done' = step('manual')
+FAILED tests/test_queue.py::test_afterok_requires_material_parent_evidence_not_a_done_bit
+FAILED tests/test_queue.py::test_reconciliation_cannot_be_replaced_by_self_authorization
+FAILED tests/test_queue.py::test_targeted_launch_respects_aged_gang_in_a_shared_queue
+3 failed, 1 passed, 46 deselected in 1.65s
+GPU after pid=837756 rows=11 self_mib=0

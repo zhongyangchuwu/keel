@@ -42,17 +42,19 @@ def signal_child(child, sig):
 
 @contextmanager
 def new_session(*args, **kwargs):
-    child = subprocess.Popen(*args, start_new_session=True, **kwargs)
-    try:
-        yield child
-    finally:
-        if child.poll() is None:
-            signal_child(child, signal.SIGTERM)
-            try:
-                child.wait(5)
-            except subprocess.TimeoutExpired:
-                signal_child(child, signal.SIGKILL)
-                child.wait(5)
+    # Popen owns the pipes even when communicate times out. After a verified kill,
+    # keep the sole waiter's responsibility until Linux releases the child.
+    with subprocess.Popen(*args, start_new_session=True, **kwargs) as child:
+        try:
+            yield child
+        finally:
+            if child.poll() is None:
+                signal_child(child, signal.SIGTERM)
+                try:
+                    child.wait(5)
+                except subprocess.TimeoutExpired:
+                    signal_child(child, signal.SIGKILL)
+                    child.wait()
 
 
 def run_isolated(argv, *, timeout, check=False, **kwargs):

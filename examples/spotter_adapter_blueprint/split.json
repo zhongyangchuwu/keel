@@ -1,5 +1,5 @@
 {
-  "protocol": "keel/v2", "id": "split", "inputs": "items.json",
+  "protocol": "keel/v3", "id": "split", "inputs": "items.json",
   "limits": {"input": 400, "output": 80, "seconds": 3600},
   "backoff": [5, 15],
   "stages": {

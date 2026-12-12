@@ -7,7 +7,8 @@ from pathlib import Path
 from .codec import decode, digest, encode, publish, require, sign, verify
 from .execution import recorded_trace
 from .history import history
-from .spec import LIMITS, TOKENS, fields, integer, units
+from .schema import fields, integer
+from .spec import LIMITS, TOKENS, units
 from .storage import Store, job_row, meta, plan_for
 
 
@@ -38,6 +39,9 @@ def check_control(control, caps):
 def permissions(db, row, plan):
     control, signed = decode(row["control"]), decode(row["signatures"])
     check_control(control, ceilings(db, plan, row))
+    if plan.config["policy"] == "standard":
+        require(not signed, "unexpected signatures on a standard job")
+        return control, dict.fromkeys(plan.stages)
     public = meta(db)["public"]
     for name, signature in signed.items():
         require(name in plan.stages, "invalid approval scope")
@@ -45,9 +49,9 @@ def permissions(db, row, plan):
     return control, signed
 
 
-def authorization(db, job, stage=None):
+def authorization(db, job, stage=None, machine=None):
     row = job_row(db, job)
-    plan = plan_for(db, row)
+    plan = plan_for(db, row, machine)
     control, signed = permissions(db, row, plan)
     require(signed and (stage is None or stage in signed), "pending approval")
     return plan, row, control, [stage] if stage else list(signed)
@@ -74,11 +78,37 @@ def outcome(ctx, response):
     return "overrun" if any(actual[k] > ctx["cost"].get(k, 0) for k in TOKENS) else "done"
 
 
+def command_failure(ctx, trace):
+    """Only a standard, unmetered command can take this path. Never guess about a paid request."""
+    cause = trace["cause"]
+    role = trace["failed_role"]
+    if cause in ("drain", "cancel"):
+        return "ready", f"interrupted: {cause}"
+    if cause in ("wall clock", "timeout"):
+        return "failed", "wall clock expired"
+    if cause == "disconnect" and ctx["mode"] == "batch":
+        return "uncertain", "controller lost after activation"
+    transient = cause == "disconnect"
+    if role:
+        detail = trace["roles"][role]
+        code = detail["exit"]
+        suffix = f"{role} exit {code}"
+        logs = " ".join(detail["tail"].values())
+        if re.search(r"\boom\b|out of memory", logs, re.I):
+            return "failed", f"possible OOM: {suffix}"
+        transient = cause == "role_exit" and code in ctx["transient_exit_codes"]
+        cause = f"{cause}: {suffix}"
+    if transient and ctx["attempt"] <= ctx["max_restarts"]:
+        return "ready", f"transient: {cause}"
+    return "failed", cause
+
+
 class Ledger(Store):
     def approve(self, job, key, sha, stage=None):
         with self.transaction() as db:
             row = job_row(db, job)
             plan = plan_for(db, row)
+            require(plan.config["policy"] == "strict", "standard jobs are already approved")
             require(sha == plan.sha, "review digest mismatch")
             signatures = decode(row["signatures"])
             for name in [stage] if stage else plan.stages:
@@ -171,6 +201,27 @@ class Ledger(Store):
             result[name] = cache[name, item]
         return result
 
+    def prerequisites(self, db, plan):
+        """Bind every afterok output to this grant. Never infer success from a mutable status bit."""
+        upstream = {}
+        for job in plan.config["afterok"]:
+            row = job_row(db, job)
+            parent = plan_for(db, row)
+            _, approved = permissions(db, row, parent)
+            tasks = db.execute("SELECT * FROM tasks WHERE job=? ORDER BY stage,item", (job,)).fetchall()
+            require(len(tasks) == len(parent.stages) * len(parent.inputs), "missing upstream tasks")
+            cache = {}
+            for task in tasks:
+                name, item = task["stage"], task["item"]
+                require(
+                    name in approved and item in parent.inputs and task["state"] == "done",
+                    "upstream not closed",
+                )
+                check_lineage(task, self.parents(db, parent, item, name, cache))
+                cache[name, item] = self.artifact(task, parent)
+            upstream[job] = digest([parent.sha, [task["sha"] for task in tasks]])
+        return upstream
+
     def close(self, ctx, response, trace=None):
         obj = {"context": ctx, "response": response}
         if trace:
@@ -193,6 +244,8 @@ class Ledger(Store):
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
             state, reason = "uncertain", str(error)
             response = None
+            if ctx["native"] and ctx["policy"] == "standard" and trace and trace["cause"] != "exited":
+                state, reason = command_failure(ctx, trace)
         else:
             # Keep the receipt recoverable on ENOSPC or SQLITE_BUSY. No plugin retry.
             sha = receipt
@@ -211,6 +264,47 @@ class Ledger(Store):
                 detail["quarantine"] = digest(dict(held))
             self.event(db, ctx["job"], state, **detail)
         return state
+
+    def requeue(self, job):
+        """A deliberate new local window. Completed rows and the full attempt chain remain intact."""
+        with self.transaction() as db:
+            row = job_row(db, job)
+            plan = plan_for(db, row)
+            require(plan.config["policy"] == "standard", "strict jobs require signed reconciliation")
+            self._checked_history(db, row)
+            tasks = db.execute("SELECT * FROM tasks WHERE job=?", (job,)).fetchall()
+            require(not any(t["state"] == "running" for t in tasks), "job still running")
+            # Submission order is topological. A skipped node can have a live afterany child.
+            # A later manual requeue clears started, but never the evidence of consumption.
+            descendants = {job}
+            for manifest, claimed in db.execute(
+                """SELECT manifest, EXISTS(SELECT 1 FROM events
+                   WHERE job=jobs.id AND event='running') FROM jobs ORDER BY rowid"""
+            ):
+                graph = decode(manifest)
+                if descendants.intersection(graph["afterok"] + graph["afterany"]):
+                    require(not claimed, "dependency already consumed")
+                    descendants.add(graph["job"])
+            retry = [t for t in tasks if t["state"] != "done"]
+            require(retry, "all items already completed")
+            require(
+                not any(t["state"] == "uncertain" and t["sha"] for t in retry),
+                "unexpected billed result requires reconciliation",
+            )
+            releases = {t["token"]: digest(dict(t)) for t in retry if t["state"] == "uncertain"}
+            control = decode(row["control"])
+            control["drain"] = False
+            db.execute(
+                """UPDATE tasks SET state='ready',reason=NULL,used_in=0,used_out=0,pre_failures=0,
+                cancelled=0,launched=0,token=NULL,context=NULL,sha=NULL WHERE job=? AND state!='done'""",
+                (job,),
+            )
+            db.execute(
+                "UPDATE jobs SET started=NULL,cooldown=0,control=?,waiting=NULL WHERE id=?",
+                (encode(control), job),
+            )
+            self.event(db, job, "requeue", released=releases, count=len(retry), prior_start=row["started"])
+            return dict(job=job, state="ready", requeued=len(retry))
 
     def _account(self, db, ctx, response, state, sha, reason=None):
         amounts = ctx["cost"]

@@ -2,7 +2,7 @@
 
 from . import PROTOCOL
 from .codec import encode, require
-from .spec import fields, integer
+from .schema import fields, integer
 
 
 def validate_reading(device, reading, indices):
@@ -67,7 +67,20 @@ def record_sample(db, host, observation, active, now):
             WHERE devices.seen <= excluded.seen""",
             (device, stamp, stamp + host["max_age"], free, encode(reading), alert),
         )
-        if saved.rowcount and not alert:
+        if reading and host.get("avoid_busy") and reading["pids"]:
+            continue
+        # Concurrent sensors can finish out of order. Never overwrite a newer frame or
+        # forfeit a valid FIFO grant solely because an identical fresh reading won the race.
+        if (
+            not saved.rowcount
+            and not db.execute(
+                """SELECT 1 FROM devices WHERE device=? AND seen<=? AND expires>=?
+               AND alert IS NULL AND sample=?""",
+                (device, now, now, encode(reading)),
+            ).fetchone()
+        ):
+            continue
+        if not alert and device in host.get("pool", host["devices"]):
             usable[device] = free
     return usable
 
@@ -88,12 +101,13 @@ def compatible(spec, device, traits, free, active):
         return False
     if "devices" in spec and device not in spec["devices"]:
         return False
-    if free < traits["floor"] + reserved(active, device) + spec["mib"]:
+    capacity = free - traits["floor"] - reserved(active, device)
+    if capacity <= 0 or ("mib" in spec and capacity < spec["mib"]):
         return False
     return all(spec.get("share") and other["share"] for other in occupants(active, device))
 
 
-def place(stage, host, snapshot, active):
+def place(stage, host, snapshot, active, busy=()):
     if len(active) >= host["slots"]:
         return None
     candidates = []
@@ -101,7 +115,8 @@ def place(stage, host, snapshot, active):
         options = [
             device
             for device, free in snapshot.items()
-            if compatible(spec, device, host["devices"][device], free, active)
+            if not (spec.get("idle") and device in busy)
+            and compatible(spec, device, host["devices"][device], free, active)
         ]
         count = spec.get("count", 1)
         if count > len(options):
@@ -127,5 +142,6 @@ def place(stage, host, snapshot, active):
     for device, index in owners.items():
         role, spec, _ = candidates[index]
         roles.setdefault(role, []).append(device)
-        devices[device] = dict(mib=spec["mib"], share=spec.get("share", False))
+        amount = spec["mib"] if "mib" in spec else snapshot[device] - host["devices"][device]["floor"]
+        devices[device] = dict(mib=amount, share=spec.get("share", False), idle=spec.get("idle", False))
     return dict(roles=roles, devices=devices)

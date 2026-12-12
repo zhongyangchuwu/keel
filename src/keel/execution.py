@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .codec import decode, encode, require
+from .logs import DEFAULT_LOG_BYTES
 from .supervisor import Session
 
 DEFAULT_REPLY_BYTES = 8 * 1024 * 1024
@@ -27,7 +28,12 @@ def wait_for_exit(session, duration, grace, cancelled):
         while child.poll() is None:
             if time.monotonic() >= deadline:
                 raise TimeoutError("supervisor deadline")
-            if not child.stdin.closed and cancelled and cancelled():
+            if not child.stdin.closed and cancelled and (reason := cancelled()):
+                if isinstance(reason, str):
+                    try:
+                        os.write(child.stdin.fileno(), reason.encode())
+                    except BrokenPipeError:
+                        pass
                 child.stdin.close()
             try:
                 child.wait(0.2)
@@ -45,7 +51,8 @@ def wait_for_exit(session, duration, grace, cancelled):
 
 def process(host, code, request, devices, timeout, lock=None, *, cancelled=None):
     """Only data already bound by the launch digest crosses into the worker."""
-    grace = host.get("grace", 0.5)
+    native = isinstance(code, dict)
+    grace = code["grace"] * len(code["commands"]) if native else host.get("grace", 0.5)
     capacity = host.get("reply_bytes", DEFAULT_REPLY_BYTES)
     packet = dict(
         call=[code, request, devices],
@@ -53,6 +60,8 @@ def process(host, code, request, devices, timeout, lock=None, *, cancelled=None)
         grace=grace,
         reply_bytes=capacity,
         environment=host.get("runtime_env", {}) if lock else {},
+        attempt=host.get("attempt"),
+        log_bytes=host.get("log_bytes", DEFAULT_LOG_BYTES),
     )
     with tempfile.TemporaryFile() as frame, tempfile.TemporaryFile() as result:
         frame.write(encode(packet).encode())
@@ -73,7 +82,9 @@ def process(host, code, request, devices, timeout, lock=None, *, cancelled=None)
         result.seek(0)
         trace = decode(result.readline())
         body = result.read(capacity + 1)
-    if trace["cause"] != "exited" or trace["exit"]:
+    if native:
+        response = local_reply(trace, request, host["attempt"])
+    elif trace["cause"] != "exited" or trace["exit"]:
         response = {"failure": f"worker {trace['cause']} (status {trace['exit']})"}
     elif len(body) > capacity:
         response = {"failure": "reply size exceeded"}
@@ -84,6 +95,18 @@ def process(host, code, request, devices, timeout, lock=None, *, cancelled=None)
     if isinstance(response, dict) and set(response) == {"failure"}:
         raise RuntimeError(response["failure"])
     return response
+
+
+def local_reply(trace, request, attempt):
+    if trace["cause"] != "exited":
+        return {"failure": trace["cause"]}
+    return dict(
+        status="ok",
+        key=request["key"],
+        contract=request["contract"],
+        usage=dict.fromkeys(("input", "output"), 0),
+        data=dict(checkpoint=attempt["checkpoint"], run=attempt["run"]),
+    )
 
 
 def recorded_trace(home, token):

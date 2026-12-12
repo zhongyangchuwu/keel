@@ -4,8 +4,8 @@ from collections import Counter
 
 from .codec import decode, digest, require, verify
 from .engine import Boundary
-from .ledger import check_lineage, permissions
 from .history import history
+from .ledger import check_lineage, permissions
 from .storage import job_row, meta, plan_for
 
 
@@ -20,8 +20,9 @@ def summary(db, job, now):
     tasks = boundary.tasks
     counts = Counter(t["state"] for t in tasks)
     blocked = boundary.blocked
+    standard = manifest["policy"] == "standard"
     for name in control["workers"]:
-        verified = False
+        verified = standard
         if name in signatures:
             try:
                 verify(meta(db)["public"], ["approve", sha, name], signatures[name])
@@ -50,6 +51,8 @@ def summary(db, job, now):
     reasons = {s["blocked"] for s in stages.values() if s["counts"]["ready"]}
     if not blocked and len(reasons) == 1:
         blocked = reasons.pop()
+    if not blocked and counts["ready"]:
+        blocked = row["waiting"]
     if counts["done"] == len(tasks):
         state, blocked = "done", None
     elif counts["running"]:
@@ -58,20 +61,36 @@ def summary(db, job, now):
         state = "uncertain" if counts["uncertain"] else "failed"
     elif counts["aborted"]:
         state = "aborted"
-    elif not signatures or blocked == "approval":
+    elif blocked and blocked.startswith("dependency_failed"):
+        state = "failed"
+    elif (not standard and not signatures) or blocked == "approval":
         state = "pending"
+    elif blocked and blocked.startswith("waiting_"):
+        state = "queued"
     else:
         state = "paused" if blocked else "approved"
+    last = db.execute(
+        """SELECT at, event, detail FROM events WHERE job=?
+           AND event IN ('failed','done','ready','aborted','uncertain','pre_dispatch')
+           ORDER BY seq DESC LIMIT 1""",
+        (job,),
+    ).fetchone()
+    end = last["at"] if last and state in {"failed", "done", "aborted"} else now
     return dict(
         job=job,
         state=state,
+        policy=manifest["policy"],
+        mode=manifest["mode"],
+        priority=manifest["priority"],
+        skipped_grants=row["skips"],
+        latest=decode(last["detail"]) | {"at": last["at"], "event": last["event"]} if last else None,
         sha=sha,
         head=row["head"],
         stages=stages,
         counts=counts,
         total=len(tasks),
         started=row["started"],
-        elapsed=now - row["started"] if row["started"] is not None else 0,
+        elapsed=max(0, end - row["started"]) if row["started"] is not None else 0,
         cooldown=row["cooldown"],
         control=control,
         caps=decode(row["caps"]),
@@ -89,6 +108,10 @@ def audit(engine, db, job, anchor):
     try:
         plan = plan_for(db, row)
         _, signed = permissions(db, row, plan)
+        if plan.config["afterok"] and row["started"] is not None:
+            upstream = engine.prerequisites(db, plan)
+            for event in db.execute("SELECT detail FROM events WHERE job=? AND event='running'", (job,)):
+                require(decode(event[0])["upstream"] == upstream, "changed upstream result")
         require(
             db.execute("SELECT count(*) FROM tasks WHERE job=?", (job,)).fetchone()[0]
             == len(plan.inputs) * len(plan.stages),

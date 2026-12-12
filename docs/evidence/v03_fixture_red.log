@@ -1,0 +1,18 @@
+First v0.3 wheel run, process timeout and delayed cleanup warnings. Selected lines only.
+GPU before pid=899515 rows=11 self_mib=0
+...........................................................QueueScheduler {'gang': 67, 'pair': 73, 'share': 89, 'cpu': 60, 'steps': 800, 'grants': 286, 'done': 279, 'bounded_progress': 8, 'quiescent': 8, 'shared': 28, 'drain': 67, 'pressure': 51, 'afterany': 36, 'afterok': 21, 'failed': 7}
+E   subprocess.TimeoutExpired: Command '['/data/code/keel/.keel/v3/release01/venv/bin/python', '-B', '-m', 'tests.crash_worker', '/data/code/keel/.keel/v3/release01/a/.keel/verification/tmp8cc4bg_9/pytest/test_crash_at_every_boundary_t11', 'closing', '1000']' timed out after 20 seconds
+E   subprocess.TimeoutExpired: Command '['/data/code/keel/.keel/v3/release01/venv/bin/python', '-B', '-m', 'tests.crash_worker', '/data/code/keel/.keel/v3/release01/a/.keel/verification/tmp8cc4bg_9/pytest/test_crash_at_every_boundary_t11', 'closing', '1000']' timed out after 5 seconds
+E   subprocess.TimeoutExpired: Command '['/data/code/keel/.keel/v3/release01/venv/bin/python', '-B', '-m', 'tests.crash_worker', '/data/code/keel/.keel/v3/release01/a/.keel/verification/tmp8cc4bg_9/pytest/test_crash_at_every_boundary_t11', 'closing', '1000']' timed out after 5 seconds
+    | ResourceWarning: unclosed file <_io.TextIOWrapper name=6 encoding='UTF-8'>
+    | ResourceWarning: unclosed file <_io.TextIOWrapper name=8 encoding='UTF-8'>
+    | ResourceWarning: subprocess 900265 is still running
+FAILED tests/test_chaos.py::test_crash_at_every_boundary_then_two_process_restarts[closing]
+FAILED tests/test_queue_stateful.py::test_queue_scheduler_interleavings - Exc...
+2 failed, 463 passed in 486.65s (0:08:06)
+GPU after pid=899515 rows=11 self_mib=0
+Recorded session 900265 absent after the run. Fresh, isolated closing reproductions on the same wheel before fixture changes:
+GPU before pid=904097 rows=11 self_mib=0
+..............................
+30 passed in 10.61s
+GPU after pid=904097 rows=11 self_mib=0

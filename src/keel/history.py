@@ -40,6 +40,9 @@ def history(engine, db, row, issues, anchor):
     checkpoints = {r["token"]: r for r in db.execute("SELECT * FROM resolutions WHERE job=?", (job,))}
     held = db.execute("SELECT * FROM tasks WHERE job=? AND state='uncertain'", (job,))
     quarantines = {task["token"]: digest(dict(task)) for task in held}
+    if decode(row["manifest"])["policy"] == "standard":
+        for entry in db.execute("SELECT detail FROM events WHERE job=? AND event='requeue'", (job,)):
+            quarantines.update(decode(entry[0])["released"])
     events, head = [], None
     for source in db.execute("SELECT * FROM events WHERE job=? ORDER BY seq", (job,)):
         event = dict(source)

@@ -1,4 +1,4 @@
-"""Execution in the supervisor's private scratch directory. FD 1 and FD 2 are disposable."""
+"""Run reviewed plugin bytes with a dedicated reply descriptor separate from the logs."""
 
 import json
 import os

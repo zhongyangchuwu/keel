@@ -587,6 +587,8 @@ def run_child(lab, cut):
     )
     assert result.returncode == (0 if cut == "restart" else -signal.SIGKILL), (cut, result)
     if cut != "restart":
+        # A process dying early must not be counted as exercising the requested boundary.
+        assert result.stdout == f"cut={cut}\n", (cut, result)
         KILLS[cut] += 1
 
 

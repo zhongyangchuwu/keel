@@ -1,0 +1,7 @@
+{
+  "id": "ddp", "mode": "continuous", "priority": 10,
+  "profile": "collective", "seconds": 120, "launch": "per_device",
+  "command": ["python3", "-u", "train.py", "6", "0.4"],
+  "stop_signal": "SIGUSR1", "grace_seconds": 3,
+  "transient_exit_codes": [75], "max_restarts": 1
+}

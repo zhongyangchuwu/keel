@@ -1,0 +1,25 @@
+{
+  "slots": 6, "backfill": 2, "log_bytes": 65536,
+  "probe": "inventory.py", "max_age": 8,
+  "profiles": {
+    "collective": {
+      "resources": {"gpus": 4, "exclusive": true, "mib": 49152},
+      "env": {"NCCL_DEBUG": "WARN"}
+    },
+    "service": {
+      "resources": {"gpus": 1, "kind": "fast", "mib": 24576},
+      "env": {"XLA_PYTHON_CLIENT_PREALLOCATE": "false"}
+    },
+    "viewer": {
+      "resources": {"gpus": 1, "kind": "display", "mib": 8192},
+      "env": {"MUJOCO_GL": "egl"}
+    },
+    "offline": {"env": {"DRY_RUN": "yes"}}
+  },
+  "devices": {
+    "GPU-demo-a": {"kind": "fast", "floor": 4096},
+    "GPU-demo-b": {"kind": "fast", "floor": 4096},
+    "GPU-demo-c": {"kind": "display", "floor": 4096},
+    "GPU-demo-d": {"kind": "display", "floor": 4096}
+  }
+}

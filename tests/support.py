@@ -132,7 +132,7 @@ class Lab:
         cfg = (
             dict(
                 id=job,
-                protocol="keel/v2",
+                protocol="keel/v3",
                 inputs=inputs.name,
                 limits=dict(input=10000, output=5000, seconds=1000),
                 backoff=[3, 7],

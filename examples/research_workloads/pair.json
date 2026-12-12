@@ -1,0 +1,13 @@
+{
+  "id": "pair", "mode": "coupled", "seconds": 45,
+  "roles": {
+    "server": {
+      "profile": "service", "command": ["python3", "-u", "pair.py"],
+      "ready": {"type": "tcp", "timeout": 5}
+    },
+    "client": {
+      "profile": "viewer", "depends_on": ["server"],
+      "command": ["python3", "-u", "pair.py", "{role.server.port}"]
+    }
+  }
+}

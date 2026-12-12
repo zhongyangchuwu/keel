@@ -1,0 +1,6 @@
+{
+  "id": "sweep", "mode": "batch", "policy": "standard", "afterok": "fit",
+  "inputs": "checkpoints.json", "workers": 3, "seconds": 60,
+  "gpus": 1, "exclusive": false, "mib": 8192,
+  "command": ["python3", "-u", "score.py", "{dep.fit}", "{item.step}"]
+}

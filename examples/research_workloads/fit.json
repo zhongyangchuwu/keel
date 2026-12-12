@@ -1,0 +1,5 @@
+{
+  "id": "fit", "mode": "continuous", "seconds": 60, "launch": "per_device",
+  "command": ["python3", "-u", "train.py", "3", "0.1"],
+  "profile": "collective", "stop_signal": "SIGUSR1", "grace_seconds": 3
+}

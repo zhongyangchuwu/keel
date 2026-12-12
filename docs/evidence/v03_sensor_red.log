@@ -1,0 +1,27 @@
+v0.3 candidate, test_two_cli_schedulers_share_one_gang_ledger_and_unique_endpoints
+Sequence, job, event, timestamp, sample-start, reason or device assignment
+10 trainA sample 1797092796.9102612 1797092796.7399902 -
+11 trainB running 1797092796.9676523 - {'main': ['GPU-demo-c', 'GPU-demo-d']}
+12 trainA sample 1797092797.1500137 1797092797.0296922 -
+13 trainB sample 1797092797.2741892 1797092797.027097 -
+14 trainB unissued 1797092797.274636 - device headroom changed
+15 trainA sample 1797092797.4559503 1797092797.3359551 -
+16 trainC running 1797092797.5127368 - {'main': ['GPU-demo-c', 'GPU-demo-d']}
+17 trainC sample 1797092797.7616444 1797092797.5819166 -
+18 trainC activated 1797092797.762662 - -
+Equal sample contents in events 12 and 13: True
+Deterministic replay of publication in reverse order, before repair
+GPU before pid=872009 rows=11 self_mib=0
+F....
+=================================== FAILURES ===================================
+_________ test_interleaved_sensor_publish_before_activation[identical] _________
+tests/test_queue.py:591: in test_interleaved_sensor_publish_before_activation
+    assert lab.engine._execute(permit) == "done"
+E   AssertionError: assert 'ready' == 'done'
+E
+E     - done
+E     + ready
+=========================== short test summary info ============================
+FAILED tests/test_queue.py::test_interleaved_sensor_publish_before_activation[identical]
+1 failed, 4 passed, 59 deselected in 1.05s
+GPU after pid=872009 rows=11 self_mib=0

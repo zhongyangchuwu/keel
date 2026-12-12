@@ -1,0 +1,66 @@
+Candidate v0.3 before queue hardening. Test selection:
+tests/test_queue.py -k "skip_cascade or manual_grants or last_admission or lost_external"
+GPU before pid=861472 rows=11 self_mib=0
+FFFF
+=================================== FAILURES ===================================
+______ test_skip_cascade_cannot_be_reopened_after_transitive_consumption _______
+tests/test_queue.py:495: in test_skip_cascade_cannot_be_reopened_after_transitive_consumption
+    with pytest.raises(ValueError, match="consumed"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE ValueError
+__________________ test_manual_grants_also_age_a_larger_gang ___________________
+tests/test_queue.py:506: in test_manual_grants_also_age_a_larger_gang
+    assert lab.engine.step("a3") is None
+E   AssertionError: assert 'done' is None
+E    +  where 'done' = step('a3')
+E    +    where step = <keel.engine.Engine object at 0x7f1ee0e29d10>.step
+E    +      where <keel.engine.Engine object at 0x7f1ee0e29d10> = <tests.support.Lab object at 0x7f1ee0e296d0>.engine
+______ test_queue_drift_in_last_admission_check_isolated_from_other_jobs _______
+tests/test_queue.py:523: in test_queue_drift_in_last_admission_check_isolated_from_other_jobs
+    assert lab.engine.run() == "idle"
+           ^^^^^^^^^^^^^^^^
+src/keel/engine.py:415: in run
+    return self._dispatch(pool, job, stage, poll, wait_for_capacity, slots if tick else None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/keel/engine.py:424: in _dispatch
+    future.result()
+/data/miniconda/miniconda3/lib/python3.14/concurrent/futures/_base.py:447: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+/data/miniconda/miniconda3/lib/python3.14/concurrent/futures/_base.py:396: in __get_result
+    raise self._exception
+/data/miniconda/miniconda3/lib/python3.14/concurrent/futures/thread.py:86: in run
+    result = ctx.run(self.task)
+             ^^^^^^^^^^^^^^^^^^
+/data/miniconda/miniconda3/lib/python3.14/concurrent/futures/thread.py:73: in run
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+src/keel/engine.py:367: in _execute
+    activated = self._activate(permit)
+                ^^^^^^^^^^^^^^^^^^^^^^
+tests/test_queue.py:520: in swap
+    return original(permit)
+           ^^^^^^^^^^^^^^^^
+src/keel/engine.py:299: in _activate
+    plan, row, control, _ = authorization(db, ctx["job"], ctx["stage"])
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/keel/ledger.py:54: in authorization
+    plan = plan_for(db, row, machine)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/keel/storage.py:75: in plan_for
+    require(plan.manifest == decode(row["manifest"]) and plan.config["id"] == row["id"], "manifest drift")
+src/keel/codec.py:17: in require
+    raise ValueError(message)
+E   ValueError: manifest drift
+_ test_service_recovers_lost_external_reservation_while_other_work_is_running __
+tests/test_queue.py:553: in test_service_recovers_lost_external_reservation_while_other_work_is_running
+    assert eventually(lambda: lab.view("abandoned")["state"] == "done", 3)
+E   assert False
+E    +  where False = <function eventually at 0x7f1ee16f0f60>(<function test_service_recovers_lost_external_reservation_while_other_work_is_running.<locals>.<lambda> at 0x7f1ee0ebb3d0>, 3)
+=========================== short test summary info ============================
+FAILED tests/test_queue.py::test_skip_cascade_cannot_be_reopened_after_transitive_consumption
+FAILED tests/test_queue.py::test_manual_grants_also_age_a_larger_gang - Asser...
+FAILED tests/test_queue.py::test_queue_drift_in_last_admission_check_isolated_from_other_jobs
+FAILED tests/test_queue.py::test_service_recovers_lost_external_reservation_while_other_work_is_running
+4 failed, 55 deselected in 5.14s
+GPU after pid=861472 rows=11 self_mib=0

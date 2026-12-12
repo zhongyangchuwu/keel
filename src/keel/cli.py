@@ -7,11 +7,14 @@ import sys
 from pathlib import Path
 
 from . import PROTOCOL, __version__
-from .codec import decode, encode, keygen, require
+from .codec import decode, digest, encode, keygen, require
 from .engine import Engine
 from .execution import process
+from .logs import stream_logs
+from .schema import integer
 from .smi import validate
-from .spec import LIMITS, integer, plugin
+from .spec import LIMITS, plugin
+from .storage import meta
 from .views import inspect
 
 
@@ -44,10 +47,20 @@ def parser():
     trust.add_argument("--public", help="trusted Ed25519 public key in hex")
     trust.add_argument("--public-file", help="public key file or KEEL_PUBLIC_KEY_FILE")
     sub.add_parser("submit").add_argument("config")
-    sub.add_parser("top")
+    for name in ("top", "ps"):
+        sub.add_parser(name).add_argument("--live", action="store_true", help="overlay read-only inventory")
+    logs = sub.add_parser("logs")
+    logs.add_argument("job")
+    logs.add_argument("--role")
+    logs.add_argument("--tail", type=int, default=50)
+    logs.add_argument("-f", "--follow", action="store_true")
+    sub.add_parser("tick", help="dispatch and wait for one bounded wave")
+    scheduler = sub.add_parser("scheduler", help="serve the local queue in the foreground")
+    scheduler.add_argument("--poll", type=float, default=1)
+    scheduler.add_argument("--until-idle", action="store_true", help="exit when no current grant can run")
     sub.add_parser("probe", help="read live physical device inventory").add_argument("topology")
     actions = ("approve", "run", "control", "drain", "resume", "cancel", "recover", "resolve")
-    for name in (*actions, "watch", "audit"):
+    for name in (*actions, "watch", "audit", "requeue"):
         command = sub.add_parser(name)
         command.add_argument("job")
         if name in ("approve", "resolve"):
@@ -88,8 +101,35 @@ def public_key(args):
     path = args.public_file or os.environ.get("KEEL_PUBLIC_KEY_FILE")
     if not path and os.environ.get("KEEL_SIGNING_KEY"):
         path = os.environ["KEEL_SIGNING_KEY"] + ".pub"
-    require(path, "set KEEL_PUBLIC_KEY_FILE or supply --public-file or --public")
-    return Path(path).read_text().strip()
+    return Path(path).read_text().strip() if path else None
+
+
+def inventory(host):
+    validate(host["probe"])
+    duration = integer(host["max_age"], 1)
+    code = plugin(Path(__file__).parent, "smi.py")
+    request = dict(kind="inventory", options=host["probe"])
+    return process({"search_path": os.environ.get("PATH", os.defpath)}, code, request, [], duration)
+
+
+def overview(engine, live):
+    data = inspect(engine)
+    if live:
+        with engine.transaction(read=True) as db:
+            machine = meta(db)
+        raw = Path(machine["topology"]).read_bytes()
+        require(digest(raw) == machine["topology_sha"], "topology drift")
+        host = decode(raw)
+        require(isinstance(host.get("probe"), dict), "live display requires the built-in inventory")
+        report = inventory(host)
+        require(report["available"], report.get("reason"))
+        pool = host.get("pool", host["devices"])
+        data["devices"] = [
+            dict(device=card["uuid"], sample=card, managed=card["uuid"] in pool, seen=engine.clock())
+            for card in report["devices"]
+        ]
+    data["live"] = live
+    return data
 
 
 def dispatch(args):
@@ -101,15 +141,16 @@ def dispatch(args):
         return engine.init(args.topology, public_key(args))
     if command == "submit":
         return engine.submit(args.config)
-    if command == "top":
-        return inspect(engine)
+    if command in ("top", "ps"):
+        return overview(engine, args.live)
+    if command in ("scheduler", "tick"):
+        once = command == "tick"
+        reason = engine.run(
+            tick=once, poll=getattr(args, "poll", 1), wait_for_capacity=not once and not args.until_idle
+        )
+        return inspect(engine) | {"boundary": reason}
     if command == "probe":
-        host = decode(Path(args.topology).read_bytes())
-        validate(host["probe"])
-        duration = integer(host["max_age"], 1)
-        code = plugin(Path(__file__).parent, "smi.py")
-        request = dict(kind="inventory", options=host["probe"])
-        return process({"search_path": os.environ.get("PATH", os.defpath)}, code, request, [], duration)
+        return inventory(decode(Path(args.topology).read_bytes()))
     job = args.job
     if command == "approve":
         return engine.approve(job, signing_key(args.key), args.sha, args.stage)
@@ -117,6 +158,8 @@ def dispatch(args):
         return engine.control(job, drain=command == "drain")
     if command == "cancel":
         return engine.cancel(job)
+    if command == "requeue":
+        return engine.requeue(job)
     if command == "control":
         limits = {k: vars(args)[k] for k in LIMITS if vars(args)[k] is not None}
         require(limits or args.workers is not None, "no control change")
@@ -142,9 +185,56 @@ def screen(lines):
     return "\n".join(line if len(line) <= 110 else line[:109] + "…" for line in compact)
 
 
+def board(data):
+    title = "live" if data.get("live") else "snapshot"
+    lines = [f"KEEL  {len(data['jobs'])} jobs  {title}  {data.get('boundary', '')}"]
+    aliases = {}
+    for entry in data["devices"]:
+        reading = entry["sample"] or {}
+        device = entry["device"]
+        index = str(reading.get("index", device))
+        aliases[device] = index
+        note = entry.get("alert") or ("" if entry.get("managed", True) else "outside pool")
+        processes = reading.get("pids", [])
+        used = sum(process["mib"] for process in processes)
+        lines.append(
+            f"GPU {index:>3}  used {reading.get('used', '?')}/{reading.get('total', '?')}  "
+            f"free {reading.get('free', '?')} MiB  procs {len(processes)} ({used} MiB)  {note}"
+        )
+    lines.append("JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT")
+    order = {"running": 0, "draining": 0, "uncertain": 1, "queued": 2, "approved": 2, "done": 4}
+    for row in sorted(data["jobs"], key=lambda item: order.get(item["state"], 3)):
+        stages = set()
+        cards = []
+        for task in row["open"]:
+            stages.add(task["stage"])
+            cards.extend(aliases.get(key, key) for key in task["placement"]["devices"])
+        message = row["blocked"] or (row["latest"] or {}).get("reason")
+        details = " ".join(filter(None, (",".join(sorted(stages)), ",".join(cards), message)))
+        lines.append(
+            f"{row['job']:<16} {row['mode']:<10} {row['priority']:>4}  {row['state']:<10} "
+            f"{row['elapsed']:5.1f}s  {details}"
+        )
+    return screen(lines)
+
+
+def print_logs(args, machine):
+    for data in stream_logs(Engine(args.home), args.job, args.role, args.tail, args.follow):
+        if machine:
+            print(encode(dict(protocol=PROTOCOL, command="logs", ok=True, data=data)), flush=True)
+        else:
+            for row in data["entries"]:
+                prefix = f"{row['role']}/{row['item']}#{row['attempt']} {row['stream']}"
+                for line in row["text"].splitlines():
+                    print(f"[{prefix}] {line}", flush=True)
+    return 0
+
+
 def human(command, data):
     if command == "version":
         return f"keel {data['version']}"
+    if command in ("top", "ps", "tick", "scheduler"):
+        return board(data)
     if command == "probe":
         if not data["available"]:
             return "No live inventory: " + data["reason"]
@@ -166,6 +256,7 @@ def human(command, data):
             "queue",
             "token",
             "requested",
+            "requeued",
             "seal",
             "head",
         )
@@ -191,25 +282,25 @@ def human(command, data):
             f"{row['job']}  {row['state']}  {row['counts'].get('done', 0)}/{row['total']}  "
             f"{row['blocked'] or ''}"
         )
-        if command != "top":
-            lines.append(row["sha"])
-            pending = [item for item in row["open"] if item["state"] == "uncertain"]
-            if pending:
-                lines.append(f"  token  {pending[0]['token']}")
-                lines.append(f"  key    {pending[0]['key']}")
-                lines.append(f"  keel resolve {row['job']} EVIDENCE --as ACTION")
-                lines.append("  ACTION = succeeded, requeue, aborted")
-                if len(pending) > 1:
-                    lines.append(f"  {len(pending)} uncertain attempts, see --json")
+        lines.append(row["sha"])
+        pending = [item for item in row["open"] if item["state"] == "uncertain"]
+        if pending:
+            lines.append(f"  token  {pending[0]['token']}")
+            lines.append(f"  key    {pending[0]['key']}")
+            lines.append(f"  keel resolve {row['job']} EVIDENCE --as ACTION")
+            lines.append("  ACTION = succeeded, requeue, aborted")
+            if len(pending) > 1:
+                lines.append(f"  {len(pending)} uncertain attempts, see --json")
+        lines.append(
+            "  ".join(f"{k} {used[k]}+{held[k]}/{limits[k]}" for k in used)
+            + f"  wall {row['elapsed']:.1f}/{limits['seconds']}s"
+        )
+        for name, stage in row["stages"].items():
+            approval = "auto" if row["policy"] == "standard" else "signed"
             lines.append(
-                "  ".join(f"{k} {used[k]}+{held[k]}/{limits[k]}" for k in used)
-                + f"  wall {row['elapsed']:.1f}/{limits['seconds']}s"
+                f"  {name}  {approval if stage['approved'] else 'pending'}  "
+                f"workers={stage['workers']}  {encode(stage['counts'])}  {stage['blocked'] or ''}"
             )
-            for name, stage in row["stages"].items():
-                lines.append(
-                    f"  {name}  {'signed' if stage['approved'] else 'pending'}  "
-                    f"workers={stage['workers']}  {encode(stage['counts'])}  {stage['blocked'] or ''}"
-                )
     for d in data["devices"]:
         lines.append(
             f"{d['device']}  free {(d['sample'] or {}).get('free', '?')} MiB  "
@@ -228,6 +319,8 @@ def main(argv=None):
         args = parser().parse_args([a for a in argv if a != "--json"])
         require(bool(args.command) != args.version, "choose one command or --version")
         command = args.command or "version"
+        if command == "logs":
+            return print_logs(args, machine)
         data = dispatch(args) if args.command else {"version": __version__}
         ok = not data.get("issues")
         result = dict(protocol=PROTOCOL, command=command, ok=ok, data=data)

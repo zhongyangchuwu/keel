@@ -17,7 +17,7 @@ from .spec import load, topology
 TASKS = """CREATE TABLE tasks (job TEXT, stage TEXT, item TEXT, state TEXT DEFAULT 'ready',
        attempt INTEGER DEFAULT 0, token TEXT UNIQUE, context TEXT, launched INTEGER DEFAULT 0,
        sha TEXT, reason TEXT, used_in INTEGER DEFAULT 0, used_out INTEGER DEFAULT 0,
-       cancelled INTEGER DEFAULT 0,
+       cancelled INTEGER DEFAULT 0, pre_failures INTEGER DEFAULT 0,
        PRIMARY KEY(job, stage, item), FOREIGN KEY(job) REFERENCES jobs(id),
        CHECK (state IN ('ready','running','uncertain','failed','aborted','done')))"""
 LIVE = "CREATE INDEX live ON tasks(state,job,stage)"
@@ -38,17 +38,20 @@ CHECKPOINTS = (
     """CREATE TRIGGER no_replace BEFORE INSERT ON resolutions
        WHEN EXISTS(SELECT 1 FROM resolutions WHERE token=new.token)
        BEGIN SELECT raise(ABORT,'immutable reconciliation'); END""",
-    "PRAGMA user_version=2",
+    "PRAGMA user_version=3",
 )
 TABLES = (
     "CREATE TABLE meta (queue TEXT PRIMARY KEY, public TEXT, topology TEXT, topology_sha TEXT)",
     """CREATE TABLE jobs (id TEXT PRIMARY KEY, path TEXT, manifest TEXT, signatures TEXT,
-       control TEXT, caps TEXT, started REAL, cooldown REAL DEFAULT 0, last_seen REAL, head TEXT)""",
+       control TEXT, caps TEXT, started REAL, cooldown REAL DEFAULT 0, last_seen REAL, head TEXT,
+       skips INTEGER DEFAULT 0, waiting TEXT)""",
     TASKS,
     LIVE,
     """CREATE TABLE devices (device TEXT, seen REAL, expires REAL,
        low INTEGER, sample TEXT, alert TEXT, PRIMARY KEY(device))""",
     "CREATE TABLE events (seq INTEGER PRIMARY KEY, at REAL, job TEXT, event TEXT, detail TEXT)",
+    "CREATE INDEX history_order ON events(job,seq)",
+    "CREATE INDEX history_by_kind ON events(job,event,seq)",
     *CHECKPOINTS,
 )
 
@@ -67,16 +70,21 @@ def job_row(db, job):
     return dict(row)
 
 
-def plan_for(db, row):
-    plan = load(row["path"], meta(db))
+def plan_for(db, row, machine=None):
+    plan = load(row["path"], meta(db), machine)
     require(plan.manifest == decode(row["manifest"]) and plan.config["id"] == row["id"], "manifest drift")
+    submission = db.execute(
+        "SELECT detail FROM events WHERE job=? ORDER BY seq LIMIT 1", (row["id"],)
+    ).fetchone()
+    expected = dict(sha=plan.sha, policy=plan.config["policy"])
+    require(submission and decode(submission[0]) == expected, "changed submission authority")
     return plan
 
 
 def active(db):
     return [
-        decode(row[0])
-        for row in db.execute("SELECT context FROM tasks WHERE state IN ('running','uncertain')")
+        decode(row[0]) | {"state": row[1]}
+        for row in db.execute("SELECT context,state FROM tasks WHERE state IN ('running','uncertain')")
     ]
 
 
@@ -138,7 +146,7 @@ class Store:
     @staticmethod
     def _version(db):
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        require(version == 2, "unsupported ledger version, choose a new home")
+        require(version == 3, "unsupported ledger version, choose a new home")
 
     def _hot(self):
         wal = self.path.with_suffix(".db-wal")
@@ -158,13 +166,14 @@ class Store:
         db.row_factory = sqlite3.Row
         return db
 
-    def init(self, topology_path, public):
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(public))
+    def init(self, topology_path, public=None):
+        if public is not None:
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(public))
         path = Path(topology_path).absolute()
         topology_sha = topology(path)[2]
         self.home.mkdir(parents=True, mode=0o700, exist_ok=True)
         with self.transaction(create=True) as db:
-            for name in ("locks", "receipts", "objects"):
+            for name in ("locks", "receipts", "objects", "runs", "state", "endpoints"):
                 (self.home / name).mkdir(mode=0o700, exist_ok=True)
             for sql in TABLES:
                 db.execute(sql)
@@ -192,6 +201,8 @@ class Store:
         with self.transaction() as db:
             plan = load(path, meta(db))
             job = plan.config["id"]
+            for parent in plan.config["afterok"] + plan.config["afterany"]:
+                job_row(db, parent)
             control = dict(
                 drain=False,
                 limits=plan.config["limits"],
@@ -207,5 +218,6 @@ class Store:
                     "INSERT INTO tasks(job,stage,item) VALUES(?,?,?)",
                     ((job, stage, item) for item in plan.inputs),
                 )
-            self.event(db, job, "pending", sha=plan.sha)
-            return dict(job=job, state="pending", sha=plan.sha, manifest=plan.manifest)
+            state = "pending" if plan.config["policy"] == "strict" else "approved"
+            self.event(db, job, state, sha=plan.sha, policy=plan.config["policy"])
+            return dict(job=job, state=state, sha=plan.sha, manifest=plan.manifest)

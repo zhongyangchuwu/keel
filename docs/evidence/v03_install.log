@@ -1,0 +1,37 @@
+SOURCE_DATE_EPOCH=1797089600
+build: 3.14.7 84.2.1 0.48.0
+local dependency cache: 13 hashes verified
+bd48ac88f0bc5512641487319191776a80c36cb01cff11331ee1471800c86de9  keel-0.3.0-py3-none-any.whl
+bd48ac88f0bc5512641487319191776a80c36cb01cff11331ee1471800c86de9  keel-0.3.0-py3-none-any.whl
+independent staged exports: identical wheels
+No broken requirements found.
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.3.0
+pip==26.2.1
+pycparser==3.12
+keel 0.3.0
+{"command":"version","data":{"version":"0.3.0"},"ok":true,"protocol":"keel/v3"}
+installed package /data/code/keel/.keel/v3/release02/venv/lib/python3.14/site-packages/keel
+20 modules compared byte-for-byte across source, archive, fresh environment
+No broken requirements found.
+cffi==2.1.1
+coverage==7.18.0
+cryptography==51.0.1
+hypothesis==6.151.9
+iniconfig==2.3.1
+keel==0.3.0
+packaging==26.4
+pip==26.2.1
+pluggy==1.7.0
+pycparser==3.12
+Pygments==2.21.0
+pytest==9.2.0
+sortedcontainers==2.4.0
+Build, runtime-only install, imports, version, test extras and pip check passed
+
+Additional CPU-only package smoke test, examples/spotter_adapter_blueprint/dry_run.py, selected result fields
+GPU before pid=926231 rows=11 self_mib=0
+{'job': 'paired', 'mode': 'batch', 'policy': 'strict', 'state': 'done', 'counts': {'done': 4}, 'total': 4, 'spent': {'input': 92, 'output': 28}, 'reserved': {'input': 0, 'output': 0}}
+{'job': 'split', 'mode': 'batch', 'policy': 'strict', 'state': 'done', 'counts': {'done': 16}, 'total': 16, 'spent': {'input': 92, 'output': 28}, 'reserved': {'input': 0, 'output': 0}}
+GPU after pid=926231 rows=11 self_mib=0

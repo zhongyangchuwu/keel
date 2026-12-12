@@ -1,5 +1,5 @@
 {
-  "protocol": "keel/v2", "id": "paired", "inputs": "items.json",
+  "protocol": "keel/v3", "id": "paired", "inputs": "items.json",
   "limits": {"input": 400, "output": 80, "seconds": 3600},
   "stages": {
     "end_to_end": {

@@ -1,0 +1,110 @@
+GPU before pid=919478 rows=11 self_mib=0
+$ keel submit examples/research_workloads/ddp.json --json   [selected fields]
+{"job": "ddp", "state": "approved", "sha": "600b2bcf872f813bbf5555295f67a2e1d6b3259b0f482207ee4ca4f61a6abe27"}
+$ keel top
+KEEL  1 jobs  snapshot
+GPU   0  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   1  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   2  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   3  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+ddp              continuous   10  running      0.9s  main 0,1,2,3
+$ keel drain ddp
+job  ddp
+drain  on
+input 0  output 0  seconds 120
+  main  workers=1
+$ keel logs ddp --role rank0 --tail 3
+[rank0/main#1 stdout] published 1
+[rank0/main#1 stdout] published 2
+[rank0/main#1 stdout] graceful save 2
+$ keel requeue ddp --json
+{"command":"requeue","data":{"job":"ddp","requeued":1,"state":"ready"},"ok":true,"protocol":"keel/v3"}
+$ keel tick
+KEEL  1 jobs  snapshot  tick
+GPU   0  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   1  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   2  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   3  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+ddp              continuous   10  done         2.3s
+$ keel logs ddp --role rank0 --tail 2 --json
+{"command":"logs","data":{"entries":[{"attempt":2,"item":"main","role":"rank0","stream":"stdout","text":"published 5\n","token":"ced1e9db25994095bae76bb333c44f8e"},{"attempt":2,"item":"main","role":"rank0","stream":"stdout","text":"published 6\n","token":"ced1e9db25994095bae76bb333c44f8e"}],"job":"ddp","running":false},"ok":true,"protocol":"keel/v3"}
+$ keel submit examples/research_workloads/pair.json --json   [selected fields]
+{"job": "pair", "state": "approved", "sha": "5e0846cc797919d0fd355d89e67d83435f62de0c322c7392481ce175a74fba44"}
+$ keel submit examples/research_workloads/fit.json --json   [selected fields]
+{"job": "fit", "state": "approved", "sha": "7df4b4ad353c11a4b0e933a3d628e3ef4191f3573534a82c1b1bc63db23c3e90"}
+$ keel submit examples/research_workloads/sweep.json --json   [selected fields]
+{"job": "sweep", "state": "approved", "sha": "8e394f9f87052bac89b0830a7ad1388ccc380e12577a54923f1e69bf0f8441c0"}
+$ keel ps
+KEEL  4 jobs  snapshot
+GPU   0  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   1  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   2  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   3  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+pair             coupled       0  approved     0.0s
+fit              continuous    0  approved     0.0s
+sweep            batch         0  queued       0.0s  waiting_dep: fit
+ddp              continuous   10  done         2.3s
+$ keel scheduler --until-idle --poll 0.15
+KEEL  4 jobs  snapshot  idle
+GPU   0  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   1  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   2  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   3  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+ddp              continuous   10  done         2.3s
+pair             coupled       0  done         0.7s
+fit              continuous    0  done         1.0s
+sweep            batch         0  done         3.4s
+$ keel logs pair --role client
+[client/main#1 stdout] handshake ('127.0.0.1', 53657) GPU-demo-c
+4 jobs audited. No issues.
+$ keel submit examples/research_workloads/api.json --json   [selected fields]
+{"job": "api", "state": "pending", "sha": "cd5e25fe1b8d2ddd5b6993451e904877fecc04cfade7bf9fd4237812f52acc29"}
+$ keel approve api --sha cd5e25fe1b8d2ddd5b6993451e904877fecc04cfade7bf9fd4237812f52acc29
+job  api
+state  approved
+sha  cd5e25fe1b8d2ddd5b6993451e904877fecc04cfade7bf9fd4237812f52acc29
+signed  decide
+$ keel control api --stage decide --workers 2
+job  api
+drain  off
+input 60  output 30  seconds 60
+  decide  workers=2
+$ keel control api --stage decide --workers 4 --seconds 90 --sha cd5e25fe1b8d2ddd5b6993451e904877fecc04cfade7bf9fd4237812f52acc29
+job  api
+drain  off
+input 60  output 30  seconds 90
+  decide  workers=4
+$ keel watch api
+KEEL  watch  1 jobs   1 alerts
+! decide/lost uncertain transport failure worker exited (status 1)
+api  uncertain  5/6
+cd5e25fe1b8d2ddd5b6993451e904877fecc04cfade7bf9fd4237812f52acc29
+  token  8662114fbc5d4f17b48c46f539fa60e0
+  key    e15f90805d11eb5ad0c6d586e3a9cbfda08caf5f907b743f070ebbb10501c8ee
+  keel resolve api EVIDENCE --as ACTION
+  ACTION = succeeded, requeue, aborted
+input 35+10/60  output 15+5/30  wall 4.6/90s
+  decide  signed  workers=4  {"done":5,"uncertain":1}
+GPU-demo-a  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU-demo-b  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU-demo-c  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU-demo-d  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+6 local invoices, exactly 1 unresolved, tick did not reissue
+$ keel resolve api /data/code/keel/.keel/tmp/tmplfs0sfao/evidence.json --as succeeded --json
+{"command":"resolve","data":{"action":"succeeded","head":"6c9b38157fbc5580e0a82758632ca910b7480787b84390af9ad7742af7c43302","job":"api","seal":"9f1d0857eeab7dff78143e95c24b8d52bfe5d553532c3967a02669d409ccbbb9","sha":"4fb904401b20e9dbe0926d9df4318adbdac1ebb8ec39151750721012f49acb6e","state":"done","token":"8662114fbc5d4f17b48c46f539fa60e0"},"ok":true,"protocol":"keel/v3"}
+$ keel audit api --anchor 6c9b38157fbc5580e0a82758632ca910b7480787b84390af9ad7742af7c43302
+KEEL  audit  1 jobs   0 alerts
+24 events   0 integrity issues
+api  done  6/6
+cd5e25fe1b8d2ddd5b6993451e904877fecc04cfade7bf9fd4237812f52acc29
+input 42+0/60  output 18+0/30  wall 5.1/90s
+  decide  signed  workers=4  {"done":6}
+GPU-demo-a  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU-demo-b  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU-demo-c  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU-demo-d  free 77824 MiB  low 77824  pids 0  seen 1797094483.519309
+GPU after pid=919478 rows=11 self_mib=0

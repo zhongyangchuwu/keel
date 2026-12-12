@@ -1,0 +1,11 @@
+{
+  "id": "api", "mode": "batch", "policy": "strict", "inputs": "items.json",
+  "limits": {"input": 60, "output": 30, "seconds": 60},
+  "pre_dispatch": [1], "backoff": [2, 5],
+  "stages": {
+    "decide": {
+      "plugin": "invoice.py", "contract": "answer/v1", "profile": "offline",
+      "workers": 4, "timeout": 15, "cost": {"input": 10, "output": 5}
+    }
+  }
+}

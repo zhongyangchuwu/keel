@@ -1,0 +1,62 @@
+python -B tools/sloc.py --baseline /data/code/Spotter
+{
+  "baseline": 3436,
+  "kernel": 3189,
+  "ceiling": 1718,
+  "reduction_percent": 7.188591385331781,
+  "modules": {
+    "src/keel/__init__.py": 2,
+    "src/keel/__main__.py": 2,
+    "src/keel/cli.py": 315,
+    "src/keel/codec.py": 81,
+    "src/keel/engine.py": 428,
+    "src/keel/execution.py": 104,
+    "src/keel/gang.py": 246,
+    "src/keel/history.py": 75,
+    "src/keel/ledger.py": 418,
+    "src/keel/logs.py": 116,
+    "src/keel/queue.py": 184,
+    "src/keel/resources.py": 125,
+    "src/keel/runner.py": 15,
+    "src/keel/schema.py": 112,
+    "src/keel/smi.py": 156,
+    "src/keel/spec.py": 179,
+    "src/keel/storage.py": 193,
+    "src/keel/supervisor.py": 139,
+    "src/keel/views.py": 147,
+    "src/keel/workloads.py": 152
+  },
+  "passed": false
+}
+historical SLOC gate exit status 1
+tools/verify.py unchanged 6964269fdadfd1a28b08cd99454a8ad621434e94832d3c26a55507f9edf9faa7
+tools/sloc.py unchanged 647bf7122b46f127b3f976e10478495525e5a6c7a2e97be5521ef5cd18e8ff5e
+tests/test_zero_hardcoding.py unchanged d0b9edf32e627fe2263e1e355e2fb9063b55bf798f1b404951d91bd9d8d63f5a
+v0.2.0 15 modules 2301 lines 1999 SLOC 58.1781% of baseline, max width 108
+AST violations 0, no-cover 0 no-branch 0
+src/keel/__init__.py                4 physical,    2 SLOC, width  63 @ 1
+src/keel/__main__.py                3 physical,    2 SLOC, width  24 @ 3
+src/keel/cli.py                   346 physical,  315 SLOC, width 108 @ 51
+src/keel/codec.py                 105 physical,   81 SLOC, width 104 @ 21
+src/keel/engine.py                465 physical,  428 SLOC, width 108 @ 313
+src/keel/execution.py             120 physical,  104 SLOC, width  94 @ 113
+src/keel/gang.py                  272 physical,  246 SLOC, width 107 @ 69
+src/keel/history.py                81 physical,   75 SLOC, width 108 @ 12
+src/keel/ledger.py                465 physical,  418 SLOC, width 108 @ 256
+src/keel/logs.py                  137 physical,  116 SLOC, width 103 @ 95
+src/keel/queue.py                 220 physical,  184 SLOC, width 104 @ 74
+src/keel/resources.py             147 physical,  125 SLOC, width 104 @ 146
+src/keel/runner.py                 21 physical,   15 SLOC, width  93 @ 11
+src/keel/schema.py                144 physical,  112 SLOC, width 108 @ 77
+src/keel/smi.py                   190 physical,  156 SLOC, width 108 @ 169
+src/keel/spec.py                  206 physical,  179 SLOC, width 106 @ 201
+src/keel/storage.py               223 physical,  193 SLOC, width 107 @ 112
+src/keel/supervisor.py            173 physical,  139 SLOC, width 105 @ 129
+src/keel/views.py                 156 physical,  147 SLOC, width 105 @ 113
+src/keel/workloads.py             169 physical,  152 SLOC, width 107 @ 116
+v0.3.0 20 modules 3647 lines 3189 SLOC 92.8114% of baseline, max width 108
+AST violations 0, no-cover 0 no-branch 0
+Interpreter: 3.14.7
+ruff 0.12.7
+54 files already formatted
+All checks passed!

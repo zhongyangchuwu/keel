@@ -61,10 +61,13 @@ class Session:
         self.signals.append(sig.name)
         return True
 
-    def stop(self, grace):
-        if not self.send(signal.SIGTERM):
+    def stop(self, grace, first=signal.SIGTERM):
+        if not self.send(first):
             return
-        until = time.monotonic() + grace
+        self.finish(time.monotonic() + grace)
+
+    def finish(self, until):
+        """Rendezvousing ranks receive the signal together before any individual wait."""
         while self.live():
             remaining = until - time.monotonic()
             if remaining <= 0:
@@ -96,7 +99,15 @@ def monitor(session, channel, duration):
 
 def supervise(packet, channel):
     adopt_descendants()
-    argv = [sys.executable, "-I", "-B", "-m", "keel.runner"]
+    if isinstance(packet["call"][0], dict):
+        from keel.gang import run_commands
+
+        return run_commands(packet, channel, Session)
+    return run_plugin(packet, channel)
+
+
+def run_plugin(packet, channel):
+    argv = [sys.executable, "-I", "-B", "-u", "-m", "keel.runner"]
     with tempfile.TemporaryDirectory() as scratch, tempfile.TemporaryFile() as request:
         with tempfile.TemporaryFile() as reply:
             fd = reply.fileno()
@@ -105,16 +116,29 @@ def supervise(packet, channel):
             request.seek(0)
             environment = dict(packet["environment"])
             environment.update(TMPDIR=scratch, PATH=os.environ.get("PATH", os.defpath))
+            capture = None
+            attempt = packet.get("attempt")
+            output = subprocess.PIPE if attempt else subprocess.DEVNULL
+            if attempt:
+                from pathlib import Path
+
+                from keel.logs import Capture
+
+                root = Path(attempt["run"]) / packet["call"][1]["stage"]
+                root.mkdir()
+                environment.update(KEEL_ATTEMPT_DIR=str(root), KEEL_CHECKPOINT_DIR=attempt["checkpoint"])
             group = Session(
                 argv,
                 stdin=request,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=output,
+                stderr=output,
                 pass_fds=(fd,),
                 env=environment,
                 cwd=scratch,
             )
             try:
+                if attempt:
+                    capture = Capture(root, group.child, packet["log_bytes"])
                 cause = monitor(group, channel, packet["duration"])
             finally:
                 group.stop(packet["grace"])
@@ -125,6 +149,9 @@ def supervise(packet, channel):
                 cause=cause,
                 exit=group.child.returncode,
             )
+            if capture:
+                trace.update(capture.finish())
+                trace["signal"] = max(0, -group.child.returncode)
             reply.seek(0)
             return trace, reply.read(packet["reply_bytes"] + 1)
 
