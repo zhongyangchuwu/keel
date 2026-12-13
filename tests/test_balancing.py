@@ -30,7 +30,7 @@ def reading(key, free, utilization, index):
     )
 
 
-def test_aggregate_placement_utilization_then_bottleneck_then_physical_index(tmp_path):
+def test_aggregate_pressure_then_utilization_and_physical_index(tmp_path):
     lab = queue(tmp_path)
     submit(lab, job("both", gpus=2, mib=30 * GIB))
     lab.fake.samples = {
@@ -42,7 +42,7 @@ def test_aggregate_placement_utilization_then_bottleneck_then_physical_index(tmp
     permit, _ = lab.engine._claim()
     assert permit is not None
     with permit.lock:
-        assert permit.request["roles"]["main"] == ["d", "c"]
+        assert permit.request["roles"]["main"] == ["a", "d"]
         assert lab.engine._execute(permit) == "done"
 
 
@@ -171,6 +171,7 @@ def test_optimal_gangs_against_exhaustive_oracle():
             else:
                 rates = [frames[k]["utilization"] for k in assignment]
                 score = (
+                    sum(frames[k]["used"] for k in assignment),
                     rates.count(None),
                     sum(r or 0 for r in rates),
                     tuple(-r for r in sorted(remaining)),
@@ -194,3 +195,15 @@ def test_direct_match_checks_pool_and_idle_even_with_raw_frames():
     frames["b"]["pids"] = [dict(pid=7, start="synthetic", mib=1)]
     placement = place(stage, host, frames, [])
     assert placement["roles"]["r"] == ["c"]
+
+
+def test_pressure_includes_graphics_or_driver_memory_without_visible_compute_pids():
+    host = hardware()
+    for device in host["devices"].values():
+        device["floor"] = 4 * GIB
+    stage = {"roles": {"task": dict(mib=30 * GIB, share=True)}}
+    cards = {"a": reading("a", 35, 0, 0), "b": reading("b", 78, 0, 1)}
+    cards["b"]["pids"].append(dict(pid=1, start="synthetic", mib=2 * GIB))
+    selected = place(stage, host, cards, [])["roles"]["task"]
+    print("Unattributed usage: 45 GiB without a visible PID vs 2 GiB attributed, selected", selected)
+    assert selected == ["b"]

@@ -22,8 +22,8 @@ CREATE TABLE IF NOT EXISTS scopes (
 );
 CREATE TABLE IF NOT EXISTS events (
     event_id TEXT PRIMARY KEY, job TEXT, generation INTEGER, event_kind TEXT, facts TEXT,
-    delivery TEXT CHECK(delivery IN ('claimed','delivering','queued','queued_resume_warning',
-                                     'delivery_unknown','failed')),
+    delivery TEXT CHECK(delivery IN ('waiting_budget','claimed','delivering','queued',
+                                     'queued_resume_warning','delivery_unknown','failed')),
     charged INTEGER, reason TEXT, attempts INTEGER, message_id TEXT, created_at REAL, handled_at REAL,
     UNIQUE(job,generation,event_kind)
 );
@@ -129,18 +129,19 @@ class Book:
             require(db.execute("UPDATE watches SET active=0 WHERE job=?", (job,)).rowcount, "unknown watch")
             db.execute(
                 """UPDATE events SET delivery='failed',charged=0,reason='detached'
-                   WHERE job=? AND delivery='claimed'""",
+                   WHERE job=? AND delivery IN ('claimed','waiting_budget')""",
                 (job,),
             )
         return dict(job=job, watching=False, watch_state="detached")
 
-    def used(self, job):
+    def used(self, job, *, committed=False):
         # Count each pool independently. A join is limited by its most depleted root.
         rows = self.db.execute(
             """SELECT sum(e.charged) FROM scopes AS mine
                JOIN scopes AS shared USING(pool) JOIN events AS e ON e.job=shared.job
-               WHERE mine.job=? GROUP BY mine.pool""",
-            (job,),
+               WHERE mine.job=? AND (NOT ? OR e.delivery NOT IN ('claimed','delivering'))
+               GROUP BY mine.pool""",
+            (job, committed),
         )
         return max((row[0] for row in rows), default=0)
 
@@ -163,9 +164,9 @@ class Book:
                     facts["generation"],
                     facts["event_kind"],
                     encode(facts),
-                    "claimed" if allowed else "failed",
+                    "claimed" if allowed else "waiting_budget",
                     allowed,
-                    None if allowed else "wake_limit",
+                    None,
                     time.time(),
                 ),
             )
@@ -182,22 +183,33 @@ class Book:
     def take(self):
         with self.db as db:
             db.execute("BEGIN IMMEDIATE")
-            while row := db.execute(
-                """SELECT e.event_id,e.facts,w.thread,e.job FROM events e JOIN watches w USING(job)
-                   WHERE delivery='claimed' ORDER BY e.rowid LIMIT 1"""
-            ).fetchone():
-                # A service restart may have reduced the limit after the reservation.
-                if self.used(row["job"]) > self.config.max_auto_wake:
+            rows = db.execute(
+                """SELECT e.event_id,e.facts,w.thread,e.job,e.charged
+                   FROM events e JOIN watches w USING(job)
+                   WHERE delivery IN ('claimed','waiting_budget') ORDER BY charged DESC,e.rowid"""
+            ).fetchall()
+            limit = self.config.max_auto_wake
+            for row in rows:
+                job = row["job"]
+                if self.used(job, committed=True) >= limit:
                     db.execute(
                         """UPDATE events SET delivery='failed',charged=0,reason='wake_limit'
                            WHERE event_id=?""",
                         (row[0],),
                     )
                     continue
+                if self.used(job) - row["charged"] >= limit:
+                    if row["charged"]:
+                        db.execute(
+                            "UPDATE events SET delivery='waiting_budget',charged=0 WHERE event_id=?",
+                            (row[0],),
+                        )
+                    continue
                 # The supervisor reports the exact attempt count on return. Until then
                 # a missing receipt must never be interpreted as zero invocations.
                 db.execute(
-                    "UPDATE events SET delivery='delivering',attempts=NULL WHERE event_id=?", (row[0],)
+                    "UPDATE events SET delivery='delivering',charged=1,attempts=NULL WHERE event_id=?",
+                    (row[0],),
                 )
                 return decode(row["facts"]), row["thread"]
 
@@ -214,7 +226,7 @@ class Book:
             result = db.execute(
                 """UPDATE events SET handled_at=coalesce(handled_at,?)
                    WHERE event_id=? AND job IN (SELECT job FROM watches WHERE thread=?)
-                   AND delivery NOT IN ('claimed','delivering')""",
+                   AND delivery NOT IN ('waiting_budget','claimed','delivering')""",
                 (time.time(), event_id, thread),
             )
             require(result.rowcount, "unknown, unfinished or differently owned event")

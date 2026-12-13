@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .codec import decode, digest, encode, publish, require, sign, verify
 from .execution import recorded_trace
+from .gang import failed_role
 from .history import history
 from .schema import fields, integer
 from .spec import LIMITS, TOKENS, units
@@ -225,6 +226,9 @@ class Ledger(Store):
         return upstream
 
     def close(self, ctx, response, trace=None):
+        # Publishing the receipt already mutates the queue, before SQLite settlement.
+        with self.transaction(read=True) as db:
+            self._version(db, write=True)
         obj = {"context": ctx, "response": response}
         if trace:
             obj["execution"] = trace
@@ -243,6 +247,17 @@ class Ledger(Store):
             require(encode(obj["context"]) == encode(ctx), "stale receipt")
             response = obj["response"]
             state = outcome(ctx, response)
+            if ctx["native"] and state == "done":
+                execution = obj.get("execution") or trace
+                if execution is not None:
+                    require(
+                        (trace is None or trace == execution)
+                        and execution["cause"] == "exited"
+                        and execution["failed_role"] is None
+                        and execution["roles"].keys() == set(ctx["roles"])
+                        and not failed_role(execution["roles"]),
+                        "receipt contradicts command exit",
+                    )
         except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
             state, reason = "uncertain", str(error)
             response = None
@@ -258,11 +273,13 @@ class Ledger(Store):
                 task and task["launched"] and task["state"] == "running" and task["context"] == encode(ctx),
                 "stale attempt",
             )
-            # A cancellation can arrive after a drain request but before the reply.
-            # Never discard a success receipt, an invoice or an ambiguous strict call.
-            if task["cancelled"] and ctx["policy"] == "standard" and trace:
-                if state == "ready" or (state == "uncertain" and trace["cause"] == "cancel"):
-                    state, reason = "aborted", "cancelled locally"
+            # Honor cancellation for confirmed local stops and non-admissions,
+            # including a 429 that would otherwise reopen the item.
+            cancelled = state in ("ready", "rejected") or (
+                state == "uncertain" and trace and trace["cause"] == "cancel"
+            )
+            if task["cancelled"] and ctx["policy"] == "standard" and cancelled:
+                state, reason, response = "aborted", "cancelled locally", None
             state, reason = self._account(db, ctx, response, state, sha, reason)
             detail = dict(token=token, sha=sha, reason=reason, receipt=receipt, execution=trace)
             if state == "uncertain":
@@ -363,6 +380,7 @@ class Ledger(Store):
 
     def recover(self, job):
         with self.transaction(read=True) as db:
+            self._version(db, write=True)
             job_row(db, job)
             rows = db.execute(
                 "SELECT context FROM tasks WHERE job=? AND state='running'", (job,)

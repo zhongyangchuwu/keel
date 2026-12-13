@@ -29,6 +29,7 @@ class Session:
         self.child = subprocess.Popen(argv, start_new_session=True, **options)
         self.pgid = self.child.pid
         self.signals = []
+        self.leader_signalled = False
         self.verify_leader()
 
     def verify_leader(self):
@@ -57,7 +58,9 @@ class Session:
     def send(self, sig):
         if not self.live():
             return False
+        leader_alive = self.child.returncode is None
         os.killpg(self.pgid, sig)
+        self.leader_signalled |= leader_alive
         self.signals.append(sig.name)
         return True
 

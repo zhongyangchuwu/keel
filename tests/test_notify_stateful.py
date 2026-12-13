@@ -93,7 +93,7 @@ class NotificationMachine(RuleBasedStateMachine):
             return
         allowed = all(self.usage()[pool] < 2 for pool in JOBS[name])
         self.keys[key] = facts["event_id"]
-        self.records[facts["event_id"]] = [name, "claimed" if allowed else "failed", allowed]
+        self.records[facts["event_id"]] = [name, "claimed" if allowed else "waiting_budget", allowed]
         STEPS["claims" if allowed else "limited"] += 1
 
     @rule(
@@ -103,6 +103,15 @@ class NotificationMachine(RuleBasedStateMachine):
         STEPS["steps"] += 1
         row = self.book.take()
         event = next((k for k, v in self.records.items() if v[1] == "claimed"), None)
+        if event is None:
+            for key, (name, state, _) in self.records.items():
+                if state == "waiting_budget":
+                    if any(self.usage()[pool] >= 2 for pool in JOBS[name]):
+                        self.records[key][1] = "failed"
+                    else:
+                        event = key
+                        STEPS["released_wait"] += 1
+                        break
         if not event:
             assert not row
             return
@@ -138,13 +147,13 @@ class NotificationMachine(RuleBasedStateMachine):
         self.book.detach(name)
         self.active.remove(name)
         for row in self.records.values():
-            if row[:2] == [name, "claimed"]:
+            if row[0] == name and row[1] in {"claimed", "waiting_budget"}:
                 row[1:] = ["failed", False]
 
     @rule(index=st.integers(0, 100))
     def acknowledge(self, index):
         STEPS["steps"] += 1
-        finished = [event for event, row in self.records.items() if row[1] != "claimed"]
+        finished = [k for k, row in self.records.items() if row[1] not in {"claimed", "waiting_budget"}]
         if finished:
             event = finished[index % len(finished)]
             self.book.ack(event, OWNER)
@@ -184,5 +193,14 @@ def test_notification_crash_and_budget_interleavings():
     assert STEPS["steps"] == 1000
     assert all(
         STEPS[key]
-        for key in ("claims", "limited", "duplicates", "killed", "restart", "ack", "queued", "failed")
+        for key in (
+            "claims",
+            "limited",
+            "duplicates",
+            "killed",
+            "restart",
+            "ack",
+            "queued",
+            "failed",
+        )
     )

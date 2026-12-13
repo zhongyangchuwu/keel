@@ -355,3 +355,61 @@ def test_prelaunch_disconnect_cannot_submit_and_retry_never_holds_ledger(lab, ca
         monkeypatch.setattr(time, "sleep", release)
         result = transport.dispatch(lab.config, facts, lab.owner, channel, lab.state)
     assert result["delivery"] == "queued" and result["attempts"] == 2 and len(lab.calls()) == 1
+
+
+def test_released_reservation_lets_next_event_send_without_rescan(lab, capsys, monkeypatch):
+    for name in ("a", "b"):
+        submit(lab, job(name))
+        assert lab.engine.step(name) == "done"
+        invoke(capsys, "attach", name, "--wake", "--workflow", "shared")
+    baseline = tree_signature(lab.home)
+    real_deliver = service.deliver
+
+    def fail_before_exec(config, facts, thread):
+        if facts["job"] == "a":
+            return dict(delivery="failed", reason="exec failed before dispatch", attempts=3)
+        return real_deliver(config, facts, thread)
+
+    monkeypatch.setattr(service, "deliver", fail_before_exec)
+    with journal(lab.config) as book:
+        service.scan(book, *service.bind(book))
+        prior = book.report()["events"]
+        service.drain(book)
+        after = book.report()["events"]
+    assert prior[1]["state"] == "waiting_budget" and not prior[1]["charged"]
+    assert after[0]["state"] == "failed" and not after[0]["charged"]
+    assert after[0]["attempts"] == 3 and after[1]["state"] == "queued"
+    assert after[1]["charged"] == after[1]["attempts"] == 1
+    assert len(lab.calls()) == 1 and "job=b\n" in lab.calls()[0]["message"]
+    assert baseline == tree_signature(lab.home)
+    assert lab.once(capsys) == after and len(lab.calls()) == 1
+    print("Shared cap states:", [e["state"] for e in prior], "→", [e["state"] for e in after])
+
+
+def test_budget_shrink_defers_excess_claim_and_returns_it_after_exec_failure(lab, capsys):
+    lab.configure(max_auto_wake=2)
+    for name in ("a", "b"):
+        submit(lab, job(name))
+        assert lab.engine.step(name) == "done"
+        invoke(capsys, "attach", name, "--wake", "--workflow", "shared")
+    with journal(lab.config) as book:
+        service.scan(book, *service.bind(book))
+        assert [e["state"] for e in book.report()["events"]] == ["claimed", "claimed"]
+
+    lab.configure(max_auto_wake=1)
+    with journal(lab.config) as book:
+        first, owner = book.take()
+        assert first["job"] == "b" and owner == lab.owner
+        deferred, delivering = book.report()["events"]
+        assert deferred["state"] == "waiting_budget" and not deferred["charged"]
+        assert delivering["state"] == "delivering"
+        assert book.take() is None
+        with pytest.raises(ValueError, match="unfinished"):
+            book.ack(deferred["event_id"], owner)
+        book.finish(first["event_id"], "failed", reason="exec", attempts=1)
+        second, _ = book.take()
+        assert second["event_id"] == deferred["event_id"]
+        book.recover()
+        assert book.report()["events"][0]["delivery"] == "delivery_unknown"
+        assert book.take() is None and book.used("a") == 1
+    assert not lab.calls()

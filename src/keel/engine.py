@@ -98,6 +98,7 @@ class Engine(Ledger):
 
     def _observe(self, job, stage):
         with self.transaction(read=True) as db:
+            self._version(db, write=True)
             owners = active(db)
             for entry in entries(db, job, stage, reading=True):
                 row, scope = entry.row, entry.scope
@@ -425,6 +426,7 @@ class Engine(Ledger):
     def run(self, job=None, stage=None, poll=1, *, wait_for_capacity=False, tick=False):
         require(math.isfinite(poll) and poll > 0, "invalid poll interval")
         with self.transaction(read=True) as db:
+            self._version(db, write=True)
             if job is None:
                 host, *_ = deployment(meta(db))
                 slots = host["slots"]
@@ -468,10 +470,8 @@ class Engine(Ledger):
                 else:
                     return reason
         except KeyboardInterrupt:
-            # Only the controller's own grants receive a shutdown request.
-            if job is not None:
-                self.cancel(job)
-            else:
+            # A targeted controller can share this job with other controllers.
+            if pending:
                 with self.transaction() as db:
                     db.executemany(
                         "UPDATE tasks SET cancelled=1 WHERE token=? AND state='running'",

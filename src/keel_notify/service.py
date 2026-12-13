@@ -16,6 +16,7 @@ from .transport import deliver
 def bind(book):
     engine = Engine(book.config.keel_home)
     with engine.transaction(read=True) as db:
+        engine._version(db, write=True)
         queue = meta(db)["queue"]
     book.bind(queue)
     return engine, queue

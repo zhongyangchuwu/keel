@@ -24,7 +24,7 @@ def identity(pid):
     """PID reuse guard, restricted to PIDs recorded by the test itself."""
     try:
         stat = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[1].split()
-    except FileNotFoundError:
+    except (FileNotFoundError, ProcessLookupError):
         return None
     return (int(stat[2]), int(stat[3]), int(stat[19]))  # group, session, start time
 

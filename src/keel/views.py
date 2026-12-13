@@ -7,7 +7,7 @@ from .engine import Boundary
 from .history import history
 from .ledger import check_lineage, permissions
 from .queue import terminal
-from .storage import job_row, meta, plan_for
+from .storage import LEDGER_VERSION, job_row, meta, plan_for
 
 
 def summary(db, job, now):
@@ -95,7 +95,7 @@ def summary(db, job, now):
         policy=manifest["policy"],
         mode=manifest["mode"],
         priority=manifest["priority"],
-        strict_priority=manifest["strict_priority"],
+        strict_priority=manifest.get("strict_priority", False),
         skipped_grants=row["skips"],
         latest=decode(last["detail"]) | {"at": last["at"], "event": last["event"]} if last else None,
         sha=sha,
@@ -158,7 +158,15 @@ def inspect(engine, job=None, *, deep=False, anchor=None):
         alerts = []
         for row in jobs:
             alerts.extend(row["alerts"])
-        result = dict(at=now, jobs=jobs, devices=devices, alerts=alerts)
+        version = engine._version(db)
+        result = dict(
+            at=now,
+            jobs=jobs,
+            devices=devices,
+            alerts=alerts,
+            ledger_version=version,
+            read_only=version != LEDGER_VERSION,
+        )
         for d in devices:
             if not d["seen"] <= now <= d["expires"]:
                 d["alert"] = "stale sample"

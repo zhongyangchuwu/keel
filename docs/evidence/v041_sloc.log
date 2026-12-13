@@ -1,0 +1,45 @@
+Original gates and SLOC formula unchanged from 5f46e4c.
+All checks passed!
+77 files already formatted
+Installed packages: {"keel": {"excluded": 0, "modules": 22, "sloc": 3669, "width": 108}, "keel_notify": {"excluded": 0, "modules": 8, "sloc": 589, "width": 108}}
+All shipped Python parsed with Python 3.11 grammar.
+{
+  "baseline": 3436,
+  "kernel": 4258,
+  "ceiling": 1718,
+  "reduction_percent": -23.923166472642606,
+  "modules": {
+    "src/keel/__init__.py": 2,
+    "src/keel/__main__.py": 2,
+    "src/keel/cli.py": 322,
+    "src/keel/codec.py": 81,
+    "src/keel/engine.py": 442,
+    "src/keel/execution.py": 108,
+    "src/keel/gang.py": 269,
+    "src/keel/history.py": 75,
+    "src/keel/ledger.py": 453,
+    "src/keel/lineage.py": 97,
+    "src/keel/logs.py": 116,
+    "src/keel/queue.py": 223,
+    "src/keel/reaper.py": 74,
+    "src/keel/resources.py": 170,
+    "src/keel/runner.py": 15,
+    "src/keel/schema.py": 124,
+    "src/keel/smi.py": 231,
+    "src/keel/spec.py": 180,
+    "src/keel/storage.py": 200,
+    "src/keel/supervisor.py": 154,
+    "src/keel/views.py": 168,
+    "src/keel/workloads.py": 163,
+    "src/keel_notify/__init__.py": 0,
+    "src/keel_notify/__main__.py": 2,
+    "src/keel_notify/book.py": 218,
+    "src/keel_notify/cli.py": 114,
+    "src/keel_notify/config.py": 41,
+    "src/keel_notify/events.py": 45,
+    "src/keel_notify/service.py": 71,
+    "src/keel_notify/transport.py": 98
+  },
+  "passed": false
+}
+tools/sloc.py exit status 1

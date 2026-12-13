@@ -84,6 +84,18 @@ def arguments(spec, variables):
     return argv
 
 
+def failed_role(roles):
+    for name, report in roles.items():
+        status = report["exit"]
+        if "ready" in report:
+            received = [-signal.Signals[sig] for sig in report["signals"]]
+            if not report.get("leader_signalled") or (status != 0 and status not in received):
+                return name
+        elif status != 0:
+            return name
+    return None
+
+
 class Gang:
     def __init__(self, packet, session, stack, scratch):
         self.code, self.request, _ = packet["call"]
@@ -211,6 +223,8 @@ class Gang:
         code = group.child.returncode
         detail = self.reports[name]
         detail.update(exit=code, signal=max(0, -code), signals=group.signals, ended=time.time())
+        if "ready" in detail:
+            detail["leader_signalled"] = group.leader_signalled
 
     def update(self):
         for name in self.code["order"]:
@@ -235,6 +249,9 @@ class Gang:
                     self.ready.add(name)
                     self.reports[name]["ready"] = time.time()
         if len(self.finished) + len(self.ready) == len(self.roles):
+            for name in self.code["order"]:
+                if name in self.ready and self.groups[name].child.poll() is not None:
+                    return "role_exit", name
             return "exited", None
         return None
 
@@ -274,5 +291,7 @@ def run_commands(packet, channel, session):
                     gang.notify_ranks()
     for name, (_, capture, _, _) in gang.live.items():
         gang.reports[name].update(capture.finish())
+    if cause == "exited" and (failed := failed_role(gang.reports)):
+        cause = "role_exit"
     trace = dict(cause=cause, failed_role=failed, roles=gang.reports, detached=custody.history)
     return trace, b""

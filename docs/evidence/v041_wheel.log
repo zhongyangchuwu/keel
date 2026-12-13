@@ -1,0 +1,140 @@
+GPU before pid=1640486 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/__init__.py
+..................................................250 synthetic role graphs: optimum agrees with exhaustive permutation oracle
+..Unattributed usage: 45 GiB without a visible PID vs 2 GiB attributed, selected ['b']
+.{"job": "ddp", "ranks": 4, "master": ["127.0.0.1", 56075], "saved": 1, "resumed": 1, "state": "done"}
+{"job": "pair", "endpoint": ["127.0.0.1", 58951], "state": "done"}
+{"job": "sweep", "afterok": "fit", "completed": 3, "peak": 3}
+{"job": "api", "peak": 4, "invoices": 6, "settled": {"input": 42, "output": 18}}
+
+.............................................................................................................Interrupted zero-grant waiter: {'running': 1, 'ready': 2} drain False
+.Two CLI controllers, SIGINT in b: {'running': 1, 'ready': 2, 'aborted': 1} drain False
+.cancel + 429: aborted terminal True downstream None
+.cancel + 429: aborted terminal True downstream None
+.Service poll exit=41, cause=role_exit, settlement=failed, afterok=False
+.Service poll exit=0, cause=role_exit, settlement=failed, afterok=False
+.Service cleanup exit=41, cause=role_exit, settlement=failed, afterok=False
+.Service with_leaf exit=0, cause=role_exit, settlement=failed, afterok=False
+.......................Legacy 0.3.1, hot WAL=False, read-only view and all mutations rejected
+.Legacy 0.4.0, hot WAL=False, read-only view and all mutations rejected
+.Legacy 0.3.1, hot WAL=True, read-only view and all mutations rejected
+.Legacy 0.4.0, hot WAL=True, read-only view and all mutations rejected
+........................checkpoint cancel: SIGUSR1, saved after 0.305s, resumed step 37, no survivors
+.checkpoint drain: SIGUSR1, saved after 0.309s, resumed step 37, no survivors
+.checkpoint wall clock: SIGUSR1, saved after 0.330s, resumed step 37, no survivors
+......coupled failure: server exit 41, client TERM -> KILL, descendant lock free, no survivors
+.......................coupled file readiness: received actual endpoint 36171
+..submit → pending → signed → queued → owner ack. One fake CLI, unchanged ledger tree
+..1 → 2 → 3 held attempts, 1 early alert. Resolution did not spend a second wake
+................installed scripts: serve ready → submit --wake approved → run done → 1 fake queue → ack handled
+.watching queue c610c6893a454bdc869e0900cdc23355
+queue.db SHA-256 before=684ba2f3c2ad2556091271194a4929f18ba27aead8aa81dbf75e23898bc72fce after=684ba2f3c2ad2556091271194a4929f18ba27aead8aa81dbf75e23898bc72fce
+2 observers, 1 exec. SIGKILL mid-delivery → delivery_unknown, 0 reissues, 0 surviving descendants
+........Unexecutable interpreter: 3 attempts, no CLI start, no debit, no infinite retry
+..............Shared cap states: ['claimed', 'waiting_budget'] → ['failed', 'queued']
+..NotificationMachine {'steps': 1000, 'restart': 259, 'claims': 19, 'duplicates': 70, 'limited': 145, 'ack': 46, 'failed': 2, 'delivery_unknown': 1, 'killed': 1, 'queued': 1}
+..............................................live GPU indices=[0, 1, 2, 3, 4, 5, 6, 7] compute_rows=11 identities=11 self_mib=0
+gpu 0 utilization 100 total/used/free 81920 45446 35708 MiB processes 1
+gpu 1 utilization 100 total/used/free 81920 45124 36031 MiB processes 1
+gpu 2 utilization 100 total/used/free 81920 45173 35981 MiB processes 1
+gpu 3 utilization 21 total/used/free 81920 45135 36019 MiB processes 1
+gpu 4 utilization 74 total/used/free 81920 63509 17645 MiB processes 1
+gpu 5 utilization 68 total/used/free 81920 57729 23425 MiB processes 1
+gpu 6 utilization 74 total/used/free 81920 81103 51 MiB processes 3
+gpu 7 utilization 74 total/used/free 81920 75498 5657 MiB processes 2
+..signed live probe: 8 cards recorded, activations=0
+..Unmanaged churn: 3 queries, 0 lookups for the peer, managed free=79872 MiB
+.Pool ['GPU-a'] only the healthy assignment activated, attempts 1
+.Pool ['GPU-a', 'GPU-b'] only the healthy assignment activated, attempts 1
+........KEEL  1 jobs  snapshot
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+stream           continuous    0  running      0.3s  main
+[main/main#1 stdout] begin live
+[main/main#1 stdout] closed live
+[main/main#1 stderr] diagnostic
+logs -f: sibling CLI received stdout + stderr live, then final line exactly once
+..two 4 MiB streams drained, retained at most 2 x 512 bytes per stream
+.....KEEL  0 jobs  live
+GPU   0  util 100%  used 45446/81920  free 35708 MiB  procs 1 (45436 MiB)
+GPU   1  util 98%  used 45124/81920  free 36031 MiB  procs 1 (45114 MiB)
+GPU   2  util 100%  used 45173/81920  free 35981 MiB  procs 1 (45164 MiB)
+GPU   3  util 100%  used 45135/81920  free 36019 MiB  procs 1 (45126 MiB)
+GPU   4  util 100%  used 63509/81920  free 17645 MiB  procs 1 (63486 MiB)
+GPU   5  util 100%  used 57729/81920  free 23425 MiB  procs 1 (57714 MiB)
+GPU   6  util 100%  used 81103/81920  free 51 MiB  procs 3 (81074 MiB)
+GPU   7  util 100%  used 75498/81920  free 5657 MiB  procs 2 (75476 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+....KEEL  3 jobs  snapshot
+GPU   0  util 0%  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   1  util 0%  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   2  util 0%  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+GPU   3  util 0%  used 4096/81920  free 77824 MiB  procs 0 (0 MiB)
+JOB              MODE        PRI  STATE       TIME    STAGE  DEVICES  WAIT
+trainA           continuous    0  running      0.8s  main 0,1
+trainB           continuous    0  running      0.7s  main 2,3
+trainC           continuous    0  queued       0.0s  waiting_gpus: need 2 exclusive, avail 0
+two scheduler processes, distinct active rendezvous ports 59417 58257 three single grants
+...CPU child + synthetic memory, avoid_busy=False: 35 - 4 - (52 - 45) = 24 GiB, fit at claim and activation, +1 MiB denied
+.CPU child + synthetic memory, avoid_busy=True: 35 - 4 - (52 - 45) = 24 GiB, fit at claim and activation, +1 MiB denied
+.........300 partial-ownership scenarios agree with the physical peak model
+.tree timeout: {'cause': 'timeout', 'detached': [], 'exit': -15, 'log_errors': {}, 'pgid': 1646784, 'sid': 1646784, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree cancel: {'cause': 'disconnect', 'detached': [], 'exit': -15, 'log_errors': {}, 'pgid': 1646993, 'sid': 1646993, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree interrupt: {'cause': 'disconnect', 'detached': [], 'exit': -15, 'log_errors': {}, 'pgid': 1647073, 'sid': 1647073, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree cli_cancel: {'cause': 'disconnect', 'detached': [], 'exit': -15, 'log_errors': {}, 'pgid': 1647181, 'sid': 1647181, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree parent_killed: {'cause': 'disconnect', 'detached': [], 'exit': -15, 'log_errors': {}, 'pgid': 1647294, 'sid': 1647294, 'signal': 15, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree worker_killed: {'cause': 'exited', 'detached': [], 'exit': -9, 'log_errors': {}, 'pgid': 1647387, 'sid': 1647387, 'signal': 9, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree drain: {'cause': 'exited', 'detached': [], 'exit': 0, 'log_errors': {}, 'pgid': 1647480, 'sid': 1647480, 'signal': 0, 'signals': [], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.tree early: {'cause': 'exited', 'detached': [], 'exit': 0, 'log_errors': {}, 'pgid': 1647548, 'sid': 1647548, 'signal': 0, 'signals': ['SIGTERM', 'SIGKILL'], 'tail': {'stderr': '', 'stdout': ''}}, released, no surviving processes, one bill
+.partial startup: {'cause': 'disconnect', 'detached': [], 'exit': -15, 'log_errors': {}, 'pgid': 1647647, 'sid': 1647647, 'signal': 15, 'signals': ['SIGTERM'], 'tail': {'stderr': '', 'stdout': ''}}, no automatic reissue
+..backfill: 2 short grants, gang reservation persisted, CPU passed, higher-priority overlap held
+....afterok cascaded across two unstarted jobs, afterany ran once on terminal failure
+...........................................................QueueScheduler {'gang': 67, 'pair': 73, 'share': 89, 'cpu': 60, 'steps': 800, 'grants': 283, 'done': 277, 'bounded_progress': 8, 'quiescent': 8, 'shared': 12, 'drain': 67, 'pressure': 51, 'afterany': 36, 'afterok': 18, 'failed': 6}
+.........concurrent resolve: one signed success, one refused, original receipt preserved
+......SQLITE_BUSY after activation: replayed durable invoice once, one provider call
+..................................................................DispatchMachine rules=2200 sigkill=0 cuts={}
+.ResourceMachine rules=1200 sigkill=0 cuts={}
+.StackMachine rules=1200 sigkill=0 cuts={}
+.ContractMachine rules=1200 sigkill=0 cuts={}
+.CrashMachine rules=1000 sigkill=691 cuts={'closing': 57, 'rejected': 60, 'committed': 44, 'linked': 50, 'receipt': 44, 'activated': 51, 'arming': 41, 'object': 44, 'transaction': 42, 'billed': 49, 'temporary': 57, 'publishing': 42, 'partial': 58, 'reserved': 52}
+.nested setsid: cancel, 2 private sessions, checkpoint observed, lock released, sibling untouched
+.nested setsid: early, 2 private sessions, checkpoint observed, lock released, sibling untouched
+.nested setsid: timeout, 2 private sessions, checkpoint observed, lock released, sibling untouched
+.nested setsid: controller_lost, 2 private sessions, checkpoint observed, lock released, sibling untouched
+...........................................................
+601 passed in 526.84s (0:08:46)
+GPU after pid=1640486 rows=11 self_mib=0
+Name                                                                                       Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------------------------------------------------------------
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/__init__.py               2      0      0      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/__main__.py               2      0      0      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/cli.py                  272      0    104      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/codec.py                 72      0      6      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/engine.py               328      0    114      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/execution.py             83      0     28      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/gang.py                 221      0     76      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/history.py               60      0     24      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/ledger.py               358      0    106      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/lineage.py               86      0     30      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/logs.py                 111      0     38      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/queue.py                203      0     98      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/reaper.py                71      0     22      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/resources.py            140      0     64      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/runner.py                15      0      2      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/schema.py               113      0     44      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/smi.py                  209      0    106      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/spec.py                 135      0     40      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/storage.py              138      0     34      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/supervisor.py           137      0     42      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/views.py                107      0     48      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/workloads.py            132      0     34      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/__init__.py        0      0      0      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/__main__.py        2      0      0      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/book.py          129      0     16      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/cli.py            98      0     30      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/config.py         33      0     10      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/events.py         33      0     12      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/service.py        71      0     16      0   100%
+/data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/transport.py      73      0     14      0   100%
+--------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                                                                                       3434      0   1158      0   100%
+{'covered_lines': 3434, 'num_statements': 3434, 'percent_covered': 100.0, 'percent_covered_display': '100', 'missing_lines': 0, 'excluded_lines': 0, 'percent_statements_covered': 100.0, 'percent_statements_covered_display': '100', 'num_branches': 1158, 'num_partial_branches': 0, 'covered_branches': 1158, 'missing_branches': 0, 'percent_branches_covered': 100.0, 'percent_branches_covered_display': '100'}

@@ -168,10 +168,10 @@ def test_version_help_errors_and_registration_preconditions(lab, capsys, monkeyp
     monkeypatch.setattr(sys, "argv", ["keel-notify", "--version"])
     with pytest.raises(SystemExit, match="0"):
         runpy.run_module("keel_notify", run_name="__main__")
-    assert "keel-notify 0.4.0" in capsys.readouterr().out
+    assert "keel-notify 0.4.1" in capsys.readouterr().out
     assert main(["--help"]) == 0 and "attach" in capsys.readouterr().out
     assert "usage" in invoke(capsys, "serve", "--help")["help"]
-    assert invoke(capsys, "--version")["version"] == "0.4.0"
+    assert invoke(capsys, "--version")["version"] == "0.4.1"
     assert "unknown job" in invoke(capsys, "attach", "missing", "--wake", ok=False)["message"]
     assert "unknown watch" in invoke(capsys, "detach", "missing", ok=False)["message"]
     assert "choose" in invoke(capsys, ok=False)["message"]

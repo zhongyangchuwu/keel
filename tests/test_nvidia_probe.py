@@ -67,7 +67,7 @@ def test_per_card_identity_names_and_units(sensor):
     ]
     assert len(sensor["calls"]) == 3
     assert smi.run(request | dict(kind="probe", devices=["GPU-b"])) == {"GPU-b": b}
-    with pytest.raises(KeyError):
+    with pytest.raises(smi.Unavailable):
         smi.run(request | dict(kind="probe", devices=["GPU-"]))
     with pytest.raises(ValueError):
         smi.run(request | {"kind": "wrong"})
@@ -109,6 +109,7 @@ def test_invalid_memory_counter(raw):
         ("gpu", "0, GPU-a, 32, 24, 20, 10"),
         ("gpu", "0, GPU-a, 32, 1, 20, 101"),
         ("gpu", "0, GPU-a, 32, 1, 20, -9"),
+        ("gpu", "-1, GPU-a, 32, 1, 20, 10"),
         ("gpu", "0, GPU-a, 32, 1"),
         ("apps", APP_ROWS + "GPU-b, 23, two, 2"),
         ("apps", "GPU-a, -1, bad, 2"),
@@ -186,7 +187,7 @@ def test_missing_devices_degrade_inventory_but_not_permission_to_run(sensor):
     request = dict(options=sensor["options"], kind="inventory")
     assert not smi.run(request)["available"]
     with pytest.raises(smi.Unavailable):
-        smi.run(request | {"kind": "probe"})
+        smi.run(request | {"kind": "probe", "devices": ["GPU-a"]})
 
 
 @pytest.mark.parametrize(
@@ -311,3 +312,114 @@ def test_changing_usage_is_observed_but_never_credited(sensor, monkeypatch):
     peer = frame["GPU-b"]["pids"][0]
     assert peer["mib"] == 18 and "stable_mib" not in peer
     assert frame["GPU-a"]["pids"][0]["stable_mib"] == 0
+
+
+def churn_only_on_b(sensor, monkeypatch):
+    probe = smi.query
+    sensor["gpu"] = "0, GPU-a, 81920, 2048, 79872, 3\n1, GPU-b, 81920, 4096, 77824, 6"
+    sensor["apps"] = ""
+    observed = []
+
+    def query(command, args):
+        if args == sensor["options"]["gpu_args"]:
+            sensor["apps"] = "" if sensor["apps"] else "GPU-b, 23, transient, 128"
+        return probe(command, args)
+
+    start = smi.identity
+
+    def seen(proc, pid):
+        observed.append(pid)
+        return start(proc, pid)
+
+    monkeypatch.setattr(smi, "identity", seen)
+    monkeypatch.setattr(smi, "query", query)
+    return observed
+
+
+def test_nonmember_churn_is_filtered_before_identity_and_consistency(sensor, monkeypatch):
+    looked_up = churn_only_on_b(sensor, monkeypatch)
+    request = dict(options=sensor["options"], kind="probe", devices=["GPU-a"])
+    frame = smi.run(request)
+    assert list(frame) == ["GPU-a"] and frame["GPU-a"]["free"] == 79872
+    assert len(sensor["calls"]) == 3 and looked_up == []
+    print("Unmanaged churn: 3 queries, 0 lookups for the peer, managed free=79872 MiB")
+    with pytest.raises(smi.Changed):
+        smi.run(dict(kind="inventory", options=sensor["options"]))
+    with pytest.raises(smi.Changed):
+        smi.run(request | {"devices": ["GPU-b"]})
+
+
+@pytest.mark.parametrize("pool", [["GPU-a"], ["GPU-a", "GPU-b"]])
+def test_pool_and_per_card_isolation_at_claim_and_activation(sensor, monkeypatch, tmp_path, pool):
+    from tests.research import job, submit
+
+    looked_up = churn_only_on_b(sensor, monkeypatch)
+    host = read(PROFILE) | dict(pool=pool, probe=sensor["options"])
+    host["devices"] = {key: dict(floor=4096, kind="test") for key in ("GPU-a", "GPU-b")}
+    lab = Lab(tmp_path, host=host)
+
+    def dispatch(host, code, request, devices, *args):
+        if request["kind"] == "probe":
+            return smi.run(request)
+        return lab.fake(host, code, request, devices, *args)
+
+    lab.engine.transport = dispatch
+    submit(lab, job("one", gpus=1, mib=1024))
+    assert lab.engine.step("one") == "done" and lab.fake.calls[0]["devices"] == ["GPU-a"]
+    assert bool(looked_up) == ("GPU-b" in pool)
+    if len(pool) == 2:
+        samples = {r["device"]: r for r in inspect(lab.engine)["devices"]}
+        assert not samples["GPU-a"]["alert"] and samples["GPU-b"]["alert"]
+        submit(lab, job("gang", gpus=2))
+        assert lab.engine.step("gang") is None and len(lab.fake.calls) == 1
+    print("Pool", pool, "only the healthy assignment activated, attempts", len(lab.fake.calls))
+
+
+@pytest.mark.parametrize("bad", ["invisible", "overlarge", "reused", "absent"])
+def test_health_isolation_rejects_only_the_unverified_physical_assignment(sensor, monkeypatch, bad):
+    root = Path(sensor["options"]["proc_root"])
+    sensor["gpu"] = CARD_ROWS + "2, GPU-c, 1024, 64, 960, 12\n"
+    sensor["apps"] = "GPU-b, 47, valid, 1"
+    blocked = {"GPU-a"}
+    if bad == "invisible":
+        sensor["apps"] += "\nGPU-a, 55, cannot inspect, 1"
+    elif bad == "overlarge":
+        sensor["apps"] += "\nGPU-a, 55, too large, 1025"
+        fake_proc(root, 55, 99)
+    elif bad == "reused":
+        stamp = iter([1, 2, 1, 1, 2, 1])
+        sensor["gpu"] += "3, GPU-d, 1024, 64, 960, 12\n"
+        sensor["apps"] += "\nGPU-a, 23, x, 1\nGPU-c, 23, y, 1\nGPU-d, 23, z, 1"
+        actual = smi.identity
+        monkeypatch.setattr(
+            smi, "identity", lambda proc, pid: next(stamp) if pid == 23 else actual(proc, pid)
+        )
+        blocked.update(("GPU-c", "GPU-d"))
+    else:
+        sensor["gpu"] = sensor["gpu"].replace(CARD_ROWS.splitlines(keepends=True)[1], "")
+    wanted = {"GPU-a", "GPU-b", "GPU-c"} | blocked
+    frame = smi.run(dict(options=sensor["options"], kind="probe", devices=sorted(wanted)))
+    assert frame.keys() == wanted - blocked
+    assert frame["GPU-b"]["pids"][0]["pid"] == 47
+    assert not any(card["pids"] for uuid, card in frame.items() if uuid != "GPU-b")
+
+
+@pytest.mark.parametrize("fault", ["bad_free", "alias", "duplicate_uuid"])
+def test_bad_card_row_is_quarantined_without_hiding_healthy_devices(sensor, fault):
+    sensor["gpu"] = CARD_ROWS + "2, GPU-c, 1024, 64, 928, 12\n"
+    sensor["apps"] = ""
+    wanted = ["GPU-a", "GPU-b", "GPU-c"]
+    if fault == "bad_free":
+        sensor["gpu"] = sensor["gpu"].replace("950, 74", "950, [N/A]")
+        expected = {"GPU-b", "GPU-c"}
+    elif fault == "alias":
+        sensor["gpu"] += "0, GPU-d, 1024, 64, 928, 20\n"
+        wanted.append("GPU-d")
+        expected = {"GPU-b", "GPU-c"}
+    else:
+        sensor["gpu"] += "3, GPU-a, 1024, 64, 928, 20\n"
+        expected = {"GPU-b", "GPU-c"}
+    result = smi.run(dict(kind="probe", options=sensor["options"], devices=wanted))
+    assert result.keys() == expected
+    with pytest.raises(ValueError):
+        smi.inventory(sensor["options"])

@@ -251,7 +251,7 @@ def test_interrupt_while_waiting_for_a_live_call_cancels_it(tmp_path, monkeypatc
     monkeypatch.setattr("keel.engine.wait", interrupt)
     assert lab.engine.run("run") == "cancelled"
     state = lab.view()
-    assert state["control"]["drain"] and state["reserved"] == COST
+    assert not state["control"]["drain"] and state["reserved"] == COST
     assert state["state"] == "uncertain" and state["open"][0]["cancelled"]
     trace = lab.engine.receipt(state["open"][0]["token"])["execution"]
     assert trace["cause"] == "disconnect" and trace["signals"] == ["SIGTERM"]

@@ -260,12 +260,12 @@ def test_installed_version_and_home_flag_on_either_side(tmp_path, capsys, monkey
 
     lab = Lab(tmp_path)
     row = invoke(capsys, "--version")
-    assert row["command"] == "version" and row["data"]["version"] == version("keel") == "0.4.0"
+    assert row["command"] == "version" and row["data"]["version"] == version("keel") == "0.4.1"
     monkeypatch.setattr(sys, "argv", ["keel", "--version"])
     with pytest.raises(SystemExit) as info:
         runpy.run_module("keel", run_name="__main__")
     assert info.value.code == 0
-    assert "keel 0.4.0" in capsys.readouterr().out
+    assert "keel 0.4.1" in capsys.readouterr().out
     assert invoke(capsys, "top", "--home", lab.home)["data"]["jobs"] == []
     assert invoke(capsys, "--home", lab.home, "top")["data"]["jobs"] == []
 

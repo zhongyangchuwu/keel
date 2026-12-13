@@ -39,13 +39,14 @@ def validate_reading(device, reading, indices):
 def observe(transport, plan, clock):
     started = clock()
     host = plan.host
-    devices = list(host["devices"])
+    builtin = isinstance(host["probe"], dict)
+    devices = list(host.get("pool", host["devices"]) if builtin else host["devices"])
     request = dict(protocol=PROTOCOL, kind="probe", devices=devices)
-    if isinstance(host["probe"], dict):
+    if builtin:
         request["options"] = host["probe"]
     try:
         sample = transport(host, plan.probe, request, devices, host["max_age"])
-        fields(sample, devices)
+        fields(sample, [] if builtin else devices, devices)
         indices = set()
         for device, reading in sample.items():
             validate_reading(device, reading, indices)
@@ -60,9 +61,13 @@ def record_sample(db, host, observation, active, now):
         failure = "stale sample"
     usable = {}
     for device, traits in host["devices"].items():
+        if device not in host.get("pool", host["devices"]) and isinstance(host.get("probe"), dict):
+            continue
         reading = sample.get(device)
         free = reading["free"] if reading else None
         alert = failure
+        if not reading:
+            alert = alert or "missing or unstable sample"
         if reading and free < traits["floor"] + reserved(active, device, reading):
             alert = "low headroom"
         saved = db.execute(
@@ -119,7 +124,8 @@ def fits(spec, room):
 def load(active, device, reading, priority):
     claims = list(occupants(active, device))
     higher = any(ctx.get("priority", 0) > priority for ctx, _ in claims)
-    pressure = reserved(active, device, reading) + sum(peer["mib"] for peer in reading.get("pids", ()))
+    used = reading["used"] if "used" in reading else sum(peer["mib"] for peer in reading.get("pids", ()))
+    pressure = reserved(active, device, reading) + used
     utilization = reading.get("utilization")
     return higher, Fraction(pressure, reading.get("total", 1)), utilization is None, utilization or 0
 

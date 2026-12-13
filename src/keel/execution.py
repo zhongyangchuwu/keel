@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .codec import decode, encode, require
+from .gang import failed_role
 from .logs import DEFAULT_LOG_BYTES
 from .supervisor import Session
 
@@ -100,6 +101,8 @@ def process(host, code, request, devices, timeout, lock=None, *, cancelled=None)
 def local_reply(trace, request, attempt):
     if trace["cause"] != "exited":
         return {"failure": trace["cause"]}
+    if name := failed_role(trace["roles"]):
+        return {"failure": f"role_exit: {name}"}
     return dict(
         status="ok",
         key=request["key"],

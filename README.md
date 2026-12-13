@@ -1,4 +1,4 @@
-# Keel 0.4.0 · 单机多卡实验队列
+# Keel 0.4.1 · 单机多卡实验队列
 
 Keel 在一台 Linux 服务器上统一运行训练、耦合评测和分条批处理。所有作业共用一个 SQLite WAL 账本、一套准入规则和 Linux subreaper 监督器。支持 CPU、整组独占 GPU、声明峰值后的叠跑，以及需签批和对账的付费阶段。
 
@@ -28,9 +28,9 @@ python -I -B examples/research_workloads/demo.py
 生产环境给每个版本单独安装 wheel。调度、提交和审计使用同一版本、同一环境。修改 editable 安装中的源码会改变内核摘要，旧作业可能因校验失败而停止派发。部署时先核对[发布校验值](docs/verification.md)。以下命令只安装和检查版本。
 
 ```bash
-release="$PWD/.keel/prod/0.4.0"
+release="$PWD/.keel/prod/0.4.1"
 python3 -m venv "$release"
-"$release/bin/python" -m pip install dist/keel-0.4.0-py3-none-any.whl
+"$release/bin/python" -m pip install dist/keel-0.4.1-py3-none-any.whl
 "$release/bin/python" -m pip check
 "$release/bin/keel" --version --json
 "$release/bin/keel-notify" --version --json
@@ -55,7 +55,7 @@ keel audit sweep
 
 `standard` 提交即批准，以上流程不需要密钥。`sweep` 的 `afterok` 等待 `fit` 全部成功。`afterany` 在父作业成功、失败、封存或因前置失败跳过后放行。隔离和暂停都不会解锁后继。父作业须先提交。依赖可写一个 ID 或 ID 数组。
 
-同一卡池的所有进程使用同一个 `KEEL_HOME`，也可指定 `--home DIR`。默认目录是当前目录下的 `.keel`。协议为 `keel/v3`，数据库版本为 3。升级请新建队列，在原环境结清旧账。换队列会换调用键。机器拓扑、主机 PATH 和选中的环境值须在提交、领取、执行与审计期间保持一致。
+同一卡池的所有进程使用同一个 `KEEL_HOME`，也可指定 `--home DIR`。默认目录是当前目录下的 `.keel`。命令协议为 `keel/v3`，新数据库版本为 4。版本 3 的账本仍可通过 `ps`、`watch` 和 `logs` 查看，JSON 快照显示 `read_only: true`。用匹配的旧版本核账。升级须新建队列和通知目录，新的队列 UUID 会改变调用键。机器拓扑、主机 PATH 和选中的环境值须在提交、领取、执行与审计期间保持一致。
 
 |命令|作用|
 |---|---|
@@ -71,6 +71,8 @@ keel audit sweep
 |`keel requeue ID`|为已停止的 standard 作业重开墙钟窗口，保留完成行、状态目录和历史。已被后继消费或仍有未决账单时拒绝|
 |`keel recover ID`|检查失锁的未结尝试。可重演落盘收据。仅靠 PID 和时间不能释放占位|
 |`keel audit ID [--anchor HEAD]`|核验清单、签名、父产物、事件链和对账封印。可要求先前保存的可信链头仍在链上|
+
+`run`、`scheduler` 和 `tick` 的 Ctrl+C 请求停止该控制器的在途许可。整作业停止和封存使用 `keel cancel ID`。
 
 每个命令支持 `--json`。单次结果包含 `protocol, command, ok, data`，命令错误返回非零和 `error.type, error.message`。审计异常返回非零、`ok=false` 与 `data.issues`。SQLite 写锁超时还返回 `error.code="SQLITE_BUSY"` 和 `retryable=true`。检查 `data.jobs[].state` 和各阶段计数来判断作业结果。先查账再重试账本命令，勿自行重复收费调用。
 
@@ -145,9 +147,9 @@ keel probe examples/machine.json --json
 1. `priority` 越大越优先，同级按提交顺序。每次许可占一个机器槽，所需 GPU 一次配齐。大任务暂时放不下时，CPU 和安全的小任务可以先走。
 2. 每被其他作业授予许可越过一次，增加一次等待计数。达到机器 `backfill` 阈值后进入优先队列，保护可以在本机在途工作退出后凑齐的一组卡。外部长期占用、未解封的占位和不可满足的规格不保证进度。
 3. `strict_priority:true` 是可选的作业级屏障。经授权、满足前置条件且静态布局可行的候选在等待期间保护其候选卡集。低优先级作业即使已等待多轮或通过 `keel run ID` 定向启动也须避让。同级、其他卡和 CPU 可继续竞争。屏障不抢占已有许可。外部占用长期不释放时，重叠的低优先级工作可能长期等待。
-4. 放置器对整组打分。依次减少与更高优先级任务重叠的卡数、已有显存压力、缺失利用率的卡数与利用率总和，再最大化最紧张的卡的剩余空间，最后以物理序号确定顺序。`keel top --live` 展示 `utilization.gpu`。不支持此字段的驱动可从查询中移除该列，未知值显示为 `?`。
+4. 放置器对整组打分。依次减少与更高优先级任务重叠的卡数、已有显存压力（驱动报告的已用量加未兑现的预留）、缺失利用率的卡数与利用率总和，再最大化最紧张的卡的剩余空间，最后以物理序号确定顺序。`keel top --live` 展示 `utilization.gpu`。不支持此字段的驱动可从查询中移除该列，未知值显示为 `?`。
 5. 原生命令默认独占，避开已有计算进程的卡。叠跑须双方显式设置 `exclusive:false` 并声明每卡峰值 `mib`。`avoid_busy:true` 排除有外部或归属不明计算进程的卡。每张卡可新分配的 MiB 为 `free - floor - Σ max(0, 已声明峰值 - 已核实占用)`。只有内置探针能按受管进程树抵扣。未激活、隔离、测量变化或无法证明身份时按完整峰值保留。例子中空闲 35 GiB、安全水位 4 GiB、声明 52 GiB、确认 45 GiB，可再分配 24 GiB。
-6. 领取和激活分别采样。内置探针只调用配置中的 `nvidia-smi` 查询，按 UUID 关联显存和计算进程，并以开机 ID 与进程启动刻度识别 PID。缺卡、样本过期、探针错误、物理序号变化或水位不足时拒绝派发。外部进程只读，采样不能阻止随后抢占显存。
+6. 领取和激活分别采样。内置探针只调用配置中的 `nvidia-smi` 查询，按 UUID 关联显存和计算进程，并以开机 ID 与进程启动刻度识别 PID。调度先按卡池 UUID 筛选，单卡缺失或读数不可靠时，该卡暂停分配，其余卡仍可参与。激活还会核对物理序号和水位。外部进程只读，采样不能阻止随后抢占显存。
 
 ## 付费批处理和签名解封
 

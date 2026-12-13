@@ -14,6 +14,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from .codec import decode, digest, encode, publish, require, sync_dir
 from .spec import load, topology
 
+LEDGER_VERSION = 4
+HISTORICAL_VERSION = 3
+
 TASKS = """CREATE TABLE tasks (job TEXT, stage TEXT, item TEXT, state TEXT DEFAULT 'ready',
        attempt INTEGER DEFAULT 0, token TEXT UNIQUE, context TEXT, launched INTEGER DEFAULT 0,
        sha TEXT, reason TEXT, used_in INTEGER DEFAULT 0, used_out INTEGER DEFAULT 0,
@@ -38,7 +41,7 @@ CHECKPOINTS = (
     """CREATE TRIGGER no_replace BEFORE INSERT ON resolutions
        WHEN EXISTS(SELECT 1 FROM resolutions WHERE token=new.token)
        BEGIN SELECT raise(ABORT,'immutable reconciliation'); END""",
-    "PRAGMA user_version=3",
+    f"PRAGMA user_version={LEDGER_VERSION}",
 )
 TABLES = (
     "CREATE TABLE meta (queue TEXT PRIMARY KEY, public TEXT, topology TEXT, topology_sha TEXT)",
@@ -116,7 +119,7 @@ class Store:
             # A write-capable WAL connection can create sidecars even before its first update.
             # Reject foreign schemas from a read-only snapshot, including uncheckpointed WAL.
             if not create:
-                with self._snapshot() as snapshot:
+                with self._snapshot(write=not read) as snapshot:
                     if read:
                         yield snapshot
                         return
@@ -128,7 +131,7 @@ class Store:
                     db.execute("PRAGMA foreign_keys=ON")
                     db.execute("BEGIN IMMEDIATE")
                     if not create:
-                        self._version(db)
+                        self._version(db, write=True)
                     yield db
                 if create:
                     # Close/checkpoint a private empty ledger before publishing its name.
@@ -137,18 +140,21 @@ class Store:
             os.close(fd)
 
     @contextmanager
-    def _snapshot(self):
+    def _snapshot(self, *, write):
         with tempfile.TemporaryDirectory() if self._hot() else nullcontext() as private:
             with closing(self._connect(True, private)) as db:
                 db.execute("PRAGMA query_only=ON")
                 db.execute("BEGIN")
-                self._version(db)
+                self._version(db, write=write)
                 yield db
 
     @staticmethod
-    def _version(db):
+    def _version(db, *, write=False):
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        require(version == 3, "unsupported ledger version, choose a new home")
+        require(version in (LEDGER_VERSION, HISTORICAL_VERSION), "unsupported ledger version")
+        if write:
+            require(version == LEDGER_VERSION, "legacy ledger is read-only, choose a new home")
+        return version
 
     def _hot(self):
         wal = self.path.with_suffix(".db-wal")

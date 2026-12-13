@@ -1,0 +1,113 @@
+Selected output from isolated executions. Four red groups use the installed v0.4.0 wheel.
+green1 was the initial development check. Failures were a stale test clock after a CLI run,
+a missing test request field, and stdout capture of a diagnostic line before decoding JSON.
+green2 and the final wheel reran these assertions.
+The first candidates exposed a path-dependent random draw assertion and a /proc ESRCH race in the fixture.
+An installed later candidate also showed direct close could publish artifacts before the version error.
+The legacy check uses both actual old wheels.
+
+[red_interrupt]
+GPU before pid=1595953 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v4/rel2/venv/lib/python3.14/site-packages/keel/__init__.py
+Interrupted zero-grant waiter: {'running': 1, 'aborted': 2} drain True
+FTwo CLI controllers, SIGINT in b: {'aborted': 4} drain True
+Fcancel + 429: ready terminal False downstream waiting_dep: run
+Fcancel + 429: failed terminal True downstream None
+FAILED tests/test_controller_interrupt.py::test_waiter_with_zero_grants_has_no_cancellation_authority
+FAILED tests/test_controller_interrupt.py::test_two_cli_controllers_interrupt_only_local_token_without_draining_siblings
+FAILED tests/test_controller_interrupt.py::test_standard_cancel_wins_race_with_proven_rejection[True]
+FAILED tests/test_controller_interrupt.py::test_standard_cancel_wins_race_with_proven_rejection[False]
+4 failed in 0.88s
+GPU after pid=1595953 rows=11 self_mib=0
+
+[red_coupled]
+GPU before pid=1596265 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v4/rel2/venv/lib/python3.14/site-packages/keel/__init__.py
+Service poll exit=41, cause=exited, settlement=done, afterok=True
+FService poll exit=0, cause=exited, settlement=done, afterok=True
+FService cleanup exit=41, cause=exited, settlement=done, afterok=True
+FService with_leaf exit=0, cause=exited, settlement=done, afterok=True
+FAILED tests/test_coupled_settlement.py::test_service_exit_in_last_poll_or_cleanup_cannot_unlock_afterok[poll-41]
+FAILED tests/test_coupled_settlement.py::test_service_exit_in_last_poll_or_cleanup_cannot_unlock_afterok[poll-0]
+FAILED tests/test_coupled_settlement.py::test_service_exit_in_last_poll_or_cleanup_cannot_unlock_afterok[cleanup-41]
+FAILED tests/test_coupled_settlement.py::test_service_exit_in_last_poll_or_cleanup_cannot_unlock_afterok[with_leaf-0]
+FAILED tests/test_coupled_settlement.py::test_service_shutdown_only_accepts_expected_exit_codes[41-failed]
+FAILED tests/test_coupled_settlement.py::test_receipt_creation_rejects_contradictory_success
+FAILED tests/test_coupled_settlement.py::test_recovery_never_publishes_a_success_contradicted_by_role_status
+7 failed, 1 passed in 4.57s
+GPU after pid=1596265 rows=11 self_mib=0
+
+[red_gpu]
+GPU before pid=1596622 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v4/rel2/venv/lib/python3.14/site-packages/keel/__init__.py
+FFFUnattributed usage: 45 GiB without a visible PID vs 2 GiB attributed, selected ['a']
+FAILED tests/test_nvidia_probe.py::test_nonmember_churn_is_filtered_before_identity_and_consistency
+FAILED tests/test_nvidia_probe.py::test_pool_and_per_card_isolation_at_claim_and_activation[pool0]
+FAILED tests/test_nvidia_probe.py::test_pool_and_per_card_isolation_at_claim_and_activation[pool1]
+FAILED tests/test_balancing.py::test_pressure_includes_graphics_or_driver_memory_without_visible_compute_pids
+4 failed in 0.41s
+GPU after pid=1596622 rows=11 self_mib=0
+
+[red_journals]
+GPU before pid=1597982 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v4/rel2/venv/lib/python3.14/site-packages/keel/__init__.py
+FAILED tests/test_ledger_upgrade.py::test_legacy_ledger_observable_but_refuses_mutating_commands[False-0.3.1]
+FAILED tests/test_ledger_upgrade.py::test_legacy_ledger_observable_but_refuses_mutating_commands[False-0.4.0]
+FAILED tests/test_ledger_upgrade.py::test_legacy_ledger_observable_but_refuses_mutating_commands[True-0.3.1]
+FAILED tests/test_ledger_upgrade.py::test_legacy_ledger_observable_but_refuses_mutating_commands[True-0.4.0]
+FAILED tests/test_ledger_upgrade.py::test_recovery_preflight_precedes_touching_an_old_missing_attempt_lock
+FAILED tests/test_notify_faults.py::test_released_reservation_lets_next_event_send_without_rescan
+6 failed in 0.82s
+GPU after pid=1597982 rows=11 self_mib=0
+
+[green1]
+GPU before pid=1599802 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/src/keel/__init__.py
+FAILED tests/test_controller_interrupt.py::test_two_cli_controllers_interrupt_only_local_token_without_draining_siblings
+FAILED tests/test_nvidia_probe.py::test_missing_devices_degrade_inventory_but_not_permission_to_run
+FAILED tests/test_notify_faults.py::test_released_reservation_lets_next_event_send_without_rescan
+3 failed, 193 passed in 36.35s
+GPU after pid=1599802 rows=11 self_mib=0
+
+[green2]
+GPU before pid=1601981 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/src/keel/__init__.py
+.....NotificationMachine {'steps': 1000, 'restart': 354, 'claims': 33, 'delivery_unknown': 3, 'duplicates': 67, 'limited': 111, 'killed': 3, 'queued': 3, 'queued_resume_warning': 3, 'ack': 56, 'failed': 3, 'released_wait': 1}
+..............Shared cap states: ['claimed', 'waiting_budget'] → ['failed', 'queued']
+166 passed in 28.86s
+GPU after pid=1601981 rows=11 self_mib=0
+
+[wheel1]
+FAILED tests/test_notify_stateful.py::test_notification_crash_and_budget_interleavings
+1 failed, 589 passed in 528.63s (0:08:48)
+TOTAL                                                                                       3419      9   1152      6    99%
+
+[wheel2]
+E   ProcessLookupError: [Errno 3] No such process
+FAILED tests/test_notify_stateful.py::test_notification_crash_and_budget_interleavings
+FAILED tests/test_process_tree.py::test_controller_loss_before_the_workload_tree_is_ready
+2 failed, 596 passed in 546.79s (0:09:06)
+TOTAL                                                                                       3432      2   1158      3    99%
+
+[red_direct]
+GPU before pid=1637095 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v41/rc4/venv/lib/python3.14/site-packages/keel/__init__.py
+    assert tree_signature(lab.home) == before, "a legacy receipt or object was published"
+E   AssertionError: a legacy receipt or object was published
+FAILED tests/test_ledger_upgrade.py::test_old_permit_cannot_publish_receipt_or_object_through_engine_api
+1 failed in 0.24s
+GPU after pid=1637095 rows=11 self_mib=0
+
+[after_guard]
+GPU before pid=1640809 rows=11 self_mib=0
+Python 3.14.7 package /data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/__init__.py
+16 passed in 5.89s
+GPU after pid=1640809 rows=11 self_mib=0
+
+[legacy2]
+GPU before pid=1649969 rows=11 self_mib=0
+Old installed 0.3.1 watch done, historical priority False v0.4.1 rejected 5 mutations, unchanged DB/WAL/SHM and directory bytes
+queue.db SHA-256 = 3ad77bef256ef25945192ae48ccf9ca41f2ca4c8d686f76f9b7c55ed749d20b8 queue.db-wal SHA-256 = b5f7042d383eecf7706c85c5884cf4d3c260037cd4305c32b6a7dc3db2d56d34
+Old installed 0.4.0 watch done, historical priority True v0.4.1 rejected 5 mutations, unchanged DB/WAL/SHM and directory bytes
+queue.db SHA-256 = 712db8812f9c9e914ca77b7bb4c443bcab60d357c9b902ee9402402b0d409347 queue.db-wal SHA-256 = 4a350274732b3c829a1ac1249b2d70829bca88d581806b60691d8a2d87da8e3e
+GPU after pid=1649969 rows=11 self_mib=0

@@ -148,7 +148,7 @@ def test_real_tree_reclaimed_without_external_signals(tmp_path, event):
                 assert (tmp_path / "term").exists()
             if event == "interrupt":
                 output = json.loads((tmp_path / "controller.log").read_text())
-                assert output["data"]["boundary"] == "cancelled" and lab.view()["control"]["drain"]
+                assert output["data"]["boundary"] == "cancelled" and not lab.view()["control"]["drain"]
             lab.engine.recover("run")
             report = inspect(lab.engine, "run", deep=True)
             assert not report["issues"]

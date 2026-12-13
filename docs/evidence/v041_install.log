@@ -1,0 +1,59 @@
+Staged Git tree b97e831b4b8eb2a8f5e11c57b8f8e7aefad6c1f4
+SOURCE_DATE_EPOCH=1797133200
+Build tools: 3.14.7 84.2.1 0.48.0
+psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl: OK
+Offline wheel cache verified
+5366937f302024a75f9de4448401b5f4845fb838a91726598127e0aa329b59cc  keel-0.4.1-py3-none-any.whl
+5366937f302024a75f9de4448401b5f4845fb838a91726598127e0aa329b59cc  keel-0.4.1-py3-none-any.whl
+Rebuilt from two clean trees, byte-identical
+No broken requirements found.
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.4.1
+pip==26.2.1
+psutil==7.2.2
+pycparser==3.12
+{"command":"version","data":{"version":"0.4.1"},"ok":true,"protocol":"keel/v3"}
+{"command":"version","data":{"version":"0.4.1"},"ok":true,"protocol":"keel-notify/v1"}
+Installed imports /data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel/__init__.py /data/code/keel/.keel/v41/rc5/venv/lib/python3.14/site-packages/keel_notify/__init__.py
+30 modules match installed, source and wheel bytes
+No broken requirements found.
+cffi==2.1.1
+coverage==7.18.0
+cryptography==51.0.1
+hypothesis==6.151.9
+iniconfig==2.3.1
+keel==0.4.1
+packaging==26.4
+pip==26.2.1
+pluggy==1.7.0
+psutil==7.2.2
+pycparser==3.12
+Pygments==2.21.0
+pytest==9.2.0
+sortedcontainers==2.4.0
+Runtime-only install, both scripts, test extras and package metadata verified
+
+Separate production runtime
+dist/keel-0.4.1-py3-none-any.whl: OK
+/data/code/keel/.keel/v41/rc5/wheels-a/keel-0.4.1-py3-none-any.whl: OK
+keel-0.1.0-py3-none-any.whl: OK
+keel-0.2.0-py3-none-any.whl: OK
+keel-0.3.0-py3-none-any.whl: OK
+keel-0.3.1-py3-none-any.whl: OK
+keel-0.4.0-py3-none-any.whl: OK
+keel-0.4.1-py3-none-any.whl: OK
+No broken requirements found.
+cffi==2.1.1
+cryptography==51.0.1
+keel==0.4.1
+pip==26.2.1
+psutil==7.2.2
+pycparser==3.12
+{"command":"version","data":{"version":"0.4.1"},"ok":true,"protocol":"keel/v3"}
+{"command":"version","data":{"version":"0.4.1"},"ok":true,"protocol":"keel-notify/v1"}
+Runtime import /data/code/keel/.keel/prod/0.4.1/lib/python3.14/site-packages/keel/__init__.py
+Runtime import /data/code/keel/.keel/prod/0.4.1/lib/python3.14/site-packages/keel_notify/__init__.py
+Installed from archive SHA-256 5366937f302024a75f9de4448401b5f4845fb838a91726598127e0aa329b59cc
+Frozen kernel digest 92a54a61fa57cfb285569b1271948bc156396fe8bb8fa71c1e70ce1db413af59
+Clean runtime, no editable source or test dependency, 30 byte-identical modules

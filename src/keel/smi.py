@@ -97,24 +97,47 @@ def utilization(text):
     return int(match[1])
 
 
-def cards(raw, columns):
-    result, indices = {}, set()
+def card_reading(row, index):
+    total = memory(row["memory.total"])
+    used = memory(row["memory.used"])
+    free = memory(row["memory.free"], free=True)
+    if not total or used + free > total:
+        raise ValueError("inconsistent physical memory")
+    return dict(
+        index=index,
+        uuid=row["uuid"],
+        total=total,
+        used=used,
+        free=free,
+        pids=[],
+        utilization=utilization(row.get("utilization.gpu")),
+    )
+
+
+def cards(raw, columns, devices):
+    result, indices, invalid, seen = {}, {}, set(), set()
     for row in rows(raw, columns):
         uuid = row["uuid"]
-        index = int(row["index"])
-        if index < 0 or index in indices or uuid in result or not uuid.startswith("GPU-"):
-            raise ValueError("invalid or duplicate physical device")
-        total = memory(row["memory.total"])
-        used = memory(row["memory.used"])
-        free = memory(row["memory.free"], free=True)
-        if not total or used + free > total:
-            raise ValueError("inconsistent physical memory")
-        indices.add(index)
-        result[uuid] = dict(index=index, uuid=uuid, total=total, used=used, free=free, pids=[])
-        result[uuid]["utilization"] = utilization(row.get("utilization.gpu"))
-    if not result:
+        if devices is not None and uuid not in devices:
+            continue
+        try:
+            index = int(row["index"])
+            if index < 0 or not uuid.startswith("GPU-"):
+                raise ValueError("invalid physical device")
+            previous = indices.setdefault(index, uuid)
+            if previous != uuid or uuid in seen:
+                invalid.add(previous)
+                raise ValueError("duplicate physical device")
+            seen.add(uuid)
+            result[uuid] = card_reading(row, index)
+        except ValueError:
+            if devices is None:
+                raise
+            invalid.add(uuid)
+    healthy = {key: value for key, value in result.items() if key not in invalid}
+    if not healthy:
         raise Unavailable("no physical devices reported")
-    return result
+    return healthy
 
 
 def identity(root, pid):
@@ -126,15 +149,11 @@ def identity(root, pid):
     return int(tail[19])
 
 
-def processes(raw, columns, root):
-    boot = (root / "sys" / "kernel" / "random" / "boot_id").read_text().strip()
-    if not boot:
-        raise ValueError("missing boot identity")
-    result, starts = {}, {}
-    for row in rows(raw, columns):
+def processes(table, root, boot):
+    result = {}
+    for row in table:
         pid = int(row["pid"])
-        key = (row["gpu_uuid"], pid)
-        if pid <= 0 or key in result:
+        if pid <= 0 or pid in result:
             raise ValueError("invalid or duplicate compute process")
         name = row["process_name"]
         if name.lower() in ("", "n/a", "[n/a]", "[not found]", "[unknown]"):
@@ -143,10 +162,8 @@ def processes(raw, columns, root):
             start = identity(root, pid)
         except FileNotFoundError as error:
             raise Changed("process vanished during sampling") from error
-        if starts.setdefault(pid, start) != start:
-            raise Changed("PID reused across devices")
         amount = row["used_gpu_memory"]
-        result[key] = dict(
+        result[pid] = dict(
             pid=pid,
             name=name,
             start=f"{boot}/{start}",
@@ -154,6 +171,36 @@ def processes(raw, columns, root):
             stable_mib=memory(amount, free=True),
         )
     return result
+
+
+def peers(raw, columns, root, devices):
+    boot = (root / "sys" / "kernel" / "random" / "boot_id").read_text().strip()
+    if not boot:
+        raise ValueError("missing boot identity")
+    by_card = {}
+    for row in rows(raw, columns):
+        key = row["gpu_uuid"]
+        if devices is None or key in devices:
+            by_card.setdefault(key, []).append(row)
+    result, broken, seen = {}, set(), {}
+    for key, table in by_card.items():
+        try:
+            result[key] = processes(table, root, boot)
+        except (OSError, ValueError, Changed):
+            if devices is None:
+                raise
+            broken.add(key)
+            continue
+        for pid, peer in result[key].items():
+            owners, starts = seen.setdefault(pid, (set(), set()))
+            owners.add(key)
+            starts.add(peer["start"])
+    for owners, starts in seen.values():
+        if len(starts) > 1:
+            if devices is None:
+                raise Changed("PID reused across devices")
+            broken.update(owners)
+    return result, broken
 
 
 def query(command, args):
@@ -170,42 +217,55 @@ def query(command, args):
     return result.stdout.decode(errors="replace")
 
 
-def inventory(options):
+def inventory(options, devices=None):
     card_columns, app_columns = validate(options)
     root = Path(options["proc_root"])
 
-    def peers():
-        return processes(query(options["command"], options["process_args"]), app_columns, root)
+    def sample_apps():
+        return peers(query(options["command"], options["process_args"]), app_columns, root, devices)
 
     # Bracket the memory query. Never join a new PID's identity to its predecessor's usage.
     for _ in range(3):
         try:
-            before = peers()
-            result = cards(query(options["command"], options["gpu_args"]), card_columns)
-            after = peers()
+            before, failed_before = sample_apps()
+            result = cards(query(options["command"], options["gpu_args"]), card_columns, devices)
+            after, failed_after = sample_apps()
         except Changed:
             continue
-        if before.keys() != after.keys() or any(before[k]["start"] != v["start"] for k, v in after.items()):
+        if devices is None and (before.keys() | after.keys()) - result.keys():
+            raise ValueError("unmatched process device")
+        failed = failed_before | failed_after
+        for key, card in result.items():
+            prior, latest = before.get(key, {}), after.get(key, {})
+            if prior.keys() != latest.keys() or any(
+                prior[k]["start"] != v["start"] for k, v in latest.items()
+            ):
+                failed.add(key)
+                continue
+            for pid, peer in latest.items():
+                if peer["mib"] > card["total"]:
+                    if devices is None:
+                        raise ValueError("unmatched process memory")
+                    failed.add(key)
+                    break
+                if prior[pid] != peer:
+                    del peer["stable_mib"]
+                card["pids"].append(peer)
+        if devices is None and failed:
             continue
-        for (uuid, pid), peer in after.items():
-            if uuid not in result or peer["mib"] > result[uuid]["total"]:
-                raise ValueError("unmatched process memory")
-            if before[uuid, pid] != peer:
-                del peer["stable_mib"]
-            result[uuid]["pids"].append(peer)
-        return result
+        if healthy := {key: frame for key, frame in result.items() if key not in failed}:
+            return healthy
     raise Changed("unstable or invisible compute process identity")
 
 
 def run(request):
+    kind = request["kind"]
+    if kind == "probe":
+        return inventory(request["options"], set(request["devices"]))
+    if kind != "inventory":
+        raise ValueError("invalid inventory request")
     try:
         report = inventory(request["options"])
     except Unavailable as error:
-        if request["kind"] == "inventory":
-            return dict(available=False, reason=str(error), devices=[])
-        raise
-    if request["kind"] == "inventory":
-        return dict(available=True, devices=sorted(report.values(), key=lambda card: card["index"]))
-    if request["kind"] != "probe":
-        raise ValueError("invalid inventory request")
-    return {uuid: report[uuid] for uuid in request["devices"]}
+        return dict(available=False, reason=str(error), devices=[])
+    return dict(available=True, devices=sorted(report.values(), key=lambda card: card["index"]))
