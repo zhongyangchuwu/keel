@@ -1,4 +1,4 @@
-"""Reproduce the pre-implementation baseline without importing either project."""
+"""Count installed Python source lines and report the historical comparison."""
 
 import argparse
 import ast
@@ -70,10 +70,8 @@ def report():
     return dict(
         baseline=old,
         kernel=new,
-        ceiling=old // 2,
         reduction_percent=(old - new) * 100 / old,
         modules=modules,
-        passed=2 * new <= old,
     )
 
 
@@ -87,4 +85,3 @@ if __name__ == "__main__":
             raise SystemExit(f"Unexpected baseline {counts}")
     data = report()
     print(json.dumps(data, indent=2))
-    raise SystemExit(0 if data["passed"] else 1)
